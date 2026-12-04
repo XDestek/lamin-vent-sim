@@ -1,0 +1,2278 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LAMIN • VENT-SIM | Console de Ventilação Mecânica UTI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background-color: #05080f;
+      color: #e2e8f0;
+      font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Chassi metálico escuro de ventilador hospitalar */
+    .vent-bezel {
+      background: linear-gradient(180deg, #161d2b 0%, #0d121c 100%);
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.75),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        inset 0 0 0 1px rgba(148, 163, 184, 0.14);
+    }
+    .vent-screen-glass {
+      background: #06090f;
+      box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.85);
+    }
+    /* Sliders táteis de console */
+    input[type="range"].vent-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 999px;
+      background: #1e293b;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].vent-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"].vent-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"].vent-slider:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    /* Scrollbars discretas */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b1120;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    @keyframes alarmFlashRed {
+      0%, 100% { background-color: rgba(220, 38, 38, 0.92); border-color: #fca5a5; }
+      50% { background-color: rgba(127, 29, 29, 0.92); border-color: #ef4444; }
+    }
+    @keyframes alarmFlashAmber {
+      0%, 100% { background-color: rgba(217, 119, 6, 0.88); border-color: #fde68a; }
+      50% { background-color: rgba(120, 53, 15, 0.88); border-color: #f59e0b; }
+    }
+    .alarm-critical {
+      animation: alarmFlashRed 1.1s infinite ease-in-out;
+    }
+    .alarm-warning {
+      animation: alarmFlashAmber 1.6s infinite ease-in-out;
+    }
+    @keyframes heartBeat {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.18); opacity: 0.65; }
+    }
+    .pulse-heart {
+      animation: heartBeat 0.9s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#05080f] text-slate-100">
+
+  <!-- ====================================================================
+       CONTEÚDO PRINCIPAL: CONSOLE DO VENTILADOR + PAINEL CLÍNICO RETRÁTIL
+  ==================================================================== -->
+  <div class="flex-1 flex flex-col lg:flex-row gap-2.5 p-2 sm:p-3 max-w-[1920px] w-full mx-auto">
+
+    <!-- ==================================================================
+         CONSOLE DO VENTILADOR MECÂNICO (TELA PRINCIPAL - ESTILO UTI)
+    ================================================================== -->
+    <section id="ventilator-console" class="flex-1 min-w-0 vent-bezel rounded-2xl p-2 sm:p-2.5 flex flex-col gap-2">
+
+      <!-- 1. BARRA SUPERIOR DO VENTILADOR: MODO, ALARMES E SINAIS VITAIS -->
+      <header class="bg-[#0a0f18] border border-slate-800/90 rounded-xl px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
+        <!-- Esquerda: Identidade + Modo Ativo + Paciente -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-2 pr-2 border-r border-slate-800">
+            <div class="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-400/40 flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.59 4.59A2 2 0 1111 8H2m10.59 11.41A2 2 0 1014 16H2m15.73-8.27A2.5 2.5 0 1119.5 12H2" />
+              </svg>
+            </div>
+            <div class="leading-tight">
+              <div class="text-xs font-black tracking-wider text-sky-400">LAMIN • V800</div>
+              <div id="header-scenario-tag" class="text-[10px] text-slate-400 font-medium truncate max-w-[145px]">Pulmão Normal</div>
+            </div>
+          </div>
+
+          <!-- Seletor de Modo Ventilatório Integrado na Barra do Aparelho -->
+          <div class="flex items-center bg-[#06090f] p-0.5 rounded-lg border border-slate-800">
+            <button data-mode="VCV" class="btn-mode px-2.5 py-1 rounded-md text-xs font-black tracking-wide transition">VCV</button>
+            <button data-mode="PCV" class="btn-mode px-2.5 py-1 rounded-md text-xs font-black tracking-wide transition">PCV</button>
+            <button data-mode="PSV" class="btn-mode px-2.5 py-1 rounded-md text-xs font-black tracking-wide transition">PSV</button>
+          </div>
+
+          <!-- Peso Predito (IBW) -->
+          <div class="flex items-center gap-1.5 bg-[#06090f] border border-slate-800 px-2 py-1 rounded-lg">
+            <span class="text-[10px] text-slate-400 uppercase font-semibold">IBW</span>
+            <select id="select-ibw" class="bg-transparent text-xs font-bold font-mono-num text-sky-300 focus:outline-none cursor-pointer">
+              <option value="55" class="bg-slate-900">55 kg</option>
+              <option value="65" class="bg-slate-900">65 kg</option>
+              <option value="70" selected class="bg-slate-900">70 kg</option>
+              <option value="80" class="bg-slate-900">80 kg</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Centro: Barra Dinâmica de Alarmes do Ventilador -->
+        <div id="vent-alarm-banner" class="flex-1 min-w-[210px] max-w-md mx-auto px-3 py-1.5 rounded-lg border border-emerald-500/35 bg-emerald-950/30 flex items-center justify-between gap-2 transition">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="vent-alarm-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+            <span id="vent-alarm-text" class="text-[11px] font-bold tracking-wide uppercase text-emerald-300 truncate">
+              SEM ALARMES • VENTILAÇÃO ESTÁVEL
+            </span>
+          </div>
+          <button id="btn-audio-alarm" title="Ativar/Silenciar Alarme Sonoro" class="text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-black/30 hover:bg-black/50 text-slate-200 border border-white/10 shrink-0 transition">
+            🔇 Mudo
+          </button>
+        </div>
+
+        <!-- Direita: Mini-Monitor Multiparamétrico (Hemodinâmica/Oximetria) + Toggle Prontuário -->
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <div class="flex items-center gap-2 bg-[#06090f] border border-slate-800 rounded-lg px-2.5 py-1 text-xs font-mono-num">
+            <div class="flex items-center gap-1" title="Frequência Cardíaca">
+              <span class="text-emerald-400 pulse-heart text-[10px]">♥</span>
+              <span id="top-hr" class="font-bold text-emerald-400">76</span>
+            </div>
+            <span class="text-slate-700">|</span>
+            <div id="card-top-map" class="flex items-center gap-1 rounded px-1" title="Pressão Arterial Média (PAM)">
+              <span class="text-[9px] text-slate-400">PAM</span>
+              <span id="top-map" class="font-bold text-rose-300">88</span>
+            </div>
+            <span class="text-slate-700">|</span>
+            <div id="card-top-spo2" class="flex items-center gap-1 rounded px-1" title="Saturação Periférica de O2">
+              <span class="text-[9px] text-slate-400">SpO₂</span>
+              <span id="top-spo2" class="font-bold text-sky-400">99%</span>
+            </div>
+            <span class="text-slate-700 hidden sm:inline">|</span>
+            <div class="hidden sm:flex items-center gap-1" title="CO2 Exalado (Capnografia)">
+              <span class="text-[9px] text-slate-400">EtCO₂</span>
+              <span id="top-etco2" class="font-bold text-yellow-300">37</span>
+            </div>
+            <span class="text-slate-700 hidden xl:inline">|</span>
+            <div class="hidden xl:flex items-center gap-1" title="Débito Cardíaco e Variação da Pressão de Pulso">
+              <span class="text-[9px] text-slate-400">DC</span>
+              <span id="top-co" class="font-bold text-amber-300">5.4</span>
+              <span id="top-ppv" class="text-[10px] text-slate-400">(8%)</span>
+            </div>
+          </div>
+
+          <button id="btn-toggle-drawer" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition" title="Mostrar ou ocultar o painel clínico lateral">
+            <span id="toggle-drawer-label">Ocultar Prontuário</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- 2. ÁREA CENTRAL DA TELA DO VENTILADOR: MANOBRAS | OSCILOSCÓPIO | COLUNA NUMÉRICA -->
+      <div class="flex-1 grid grid-cols-1 xl:grid-cols-12 gap-2 min-h-[370px]">
+
+        <!-- 2A. BARRA LATERAL ESQUERDA DE TECLAS DE FUNÇÃO DO VENTILADOR + TELA GRÁFICA (9 cols) -->
+        <div class="xl:col-span-9 flex flex-col sm:flex-row gap-2 min-w-0">
+
+          <!-- Teclas Verticais de Beira-Leito (Esquerda da Tela) -->
+          <div class="flex sm:flex-col gap-1.5 sm:w-[88px] shrink-0 overflow-x-auto sm:overflow-visible pb-0.5 sm:pb-0">
+            <button id="btn-insp-hold" class="flex-1 sm:flex-none bg-[#101827] hover:bg-indigo-950/70 border border-indigo-500/40 text-indigo-200 rounded-xl px-2 py-2.5 flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+              <span class="text-[10px] font-black uppercase tracking-tight leading-tight text-center">Pausa Insp</span>
+              <span class="text-[9px] text-indigo-300/75 font-mono-num">Pplat / ΔP</span>
+            </button>
+
+            <button id="btn-exp-hold" class="flex-1 sm:flex-none bg-[#101827] hover:bg-teal-950/70 border border-teal-500/40 text-teal-200 rounded-xl px-2 py-2.5 flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+              <span class="text-[10px] font-black uppercase tracking-tight leading-tight text-center">Pausa Exp</span>
+              <span class="text-[9px] text-teal-300/75 font-mono-num">Auto-PEEP</span>
+            </button>
+
+            <button id="btn-o2-boost" class="flex-1 sm:flex-none bg-[#101827] hover:bg-sky-950/70 border border-sky-500/40 text-sky-200 rounded-xl px-2 py-2.5 flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+              <span id="o2-boost-title" class="text-[10px] font-black uppercase tracking-tight">O₂ 100%</span>
+              <span id="o2-boost-sub" class="text-[9px] text-sky-300/75 font-mono-num">Hiperoxig.</span>
+            </button>
+
+            <button id="btn-freeze" class="flex-1 sm:flex-none bg-[#101827] hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-xl px-2 py-2.5 flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+              <span id="freeze-title" class="text-[10px] font-black uppercase tracking-tight">❄ Congelar</span>
+              <span class="text-[9px] text-slate-400 font-mono-num">Curvas</span>
+            </button>
+
+            <!-- Seletor de Layout Gráfico -->
+            <div class="flex sm:flex-col gap-1 bg-[#0a0f18] border border-slate-800 rounded-xl p-1 shrink-0 sm:mt-auto">
+              <button data-layout="SCALARS" class="btn-layout bg-sky-600 text-white py-1.5 px-2 rounded-lg text-[10px] font-bold transition">Curvas</button>
+              <button data-layout="SPLIT" class="btn-layout text-slate-400 hover:bg-slate-800 py-1.5 px-2 rounded-lg text-[10px] font-bold transition">Misto</button>
+              <button data-layout="LOOPS" class="btn-layout text-slate-400 hover:bg-slate-800 py-1.5 px-2 rounded-lg text-[10px] font-bold transition">Alças</button>
+            </div>
+          </div>
+
+          <!-- Tela Oscilográfica Principal (Canvas) -->
+          <div class="flex-1 min-w-0 vent-screen-glass border border-slate-800/90 rounded-xl relative flex flex-col overflow-hidden">
+            <!-- Sub-barra superior discreta dentro da tela do osciloscópio -->
+            <div class="px-3 py-1.5 bg-[#090e17]/90 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono-num">
+              <div class="flex items-center gap-3">
+                <span class="text-sky-300 font-bold" id="screen-mode-desc">MODO: VCV • Onda Quadrada</span>
+                <span class="text-slate-400" id="sub-cycle-info">Ti: 0.90s | Te: 3.39s | I:E 1:3.8</span>
+              </div>
+              <div class="flex items-center gap-2.5">
+                <span id="screen-rise-badge" class="text-violet-300 font-bold">Rampa: 0.15s</span>
+                <span id="screen-mp-badge" class="text-slate-400">MP: 8.2 J/min</span>
+              </div>
+            </div>
+
+            <!-- Container Responsivo do Canvas -->
+            <div id="canvas-container" class="flex-1 relative min-h-[340px] sm:min-h-[385px] w-full overflow-hidden">
+              <canvas id="vent-canvas" class="absolute inset-0 block w-full h-full"></canvas>
+
+              <!-- Overlay flutuante de resultado de Pausa Estática na tela do ventilador -->
+              <div id="screen-hold-overlay" class="hidden absolute bottom-3 left-3 right-3 sm:right-auto sm:min-w-[320px] bg-slate-950/95 border border-indigo-400/60 rounded-xl p-2.5 shadow-2xl backdrop-blur-sm">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span id="overlay-hold-title" class="text-[11px] font-black uppercase tracking-wider text-indigo-300">Manobra Estática</span>
+                  <button id="btn-close-hold-overlay" class="text-slate-400 hover:text-white text-xs px-1">✕</button>
+                </div>
+                <div id="overlay-hold-grid" class="grid grid-cols-3 gap-2 font-mono-num text-xs"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2B. COLUNA DIREITA DE PARÂMETROS MONITORADOS (CLÁSSICA DE VENTILADOR UTI - 3 cols) -->
+        <div class="xl:col-span-3 grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-2 gap-1.5 bg-[#090e17] border border-slate-800/90 rounded-xl p-2 content-start">
+          <!-- Pressão de Pico -->
+          <div class="bg-[#05080f] border-l-4 border-l-yellow-400 border border-slate-800/80 rounded-lg p-2 flex flex-col justify-between">
+            <div class="flex justify-between items-baseline">
+              <span class="text-[10px] font-bold uppercase text-yellow-300/90">Ppico</span>
+              <span class="text-[9px] text-slate-500 font-mono-num">cmH₂O</span>
+            </div>
+            <div id="kpi-ppico" class="text-2xl font-black font-mono-num text-yellow-400 leading-none my-1">18.2</div>
+            <div class="text-[9px] text-slate-500 font-mono-num">Alarme &gt; 38</div>
+          </div>
+
+          <!-- Pressão de Platô -->
+          <div id="card-kpi-pplat" class="bg-[#05080f] border-l-4 border-l-emerald-400 border border-slate-800/80 rounded-lg p-2 flex flex-col justify-between">
+            <div class="flex justify-between items-baseline">
+              <span class="text-[10px] font-bold uppercase opacity-90">Pplatô</span>
+              <span class="text-[9px] opacity-65 font-mono-num">cmH₂O</span>
+            </div>
+            <div id="kpi-pplat" class="text-2xl font-black font-mono-num leading-none my-1">12.1</div>
+            <div class="text-[9px] opacity-75 font-mono-num">Alvo ≤ 30</div>
+          </div>
+
+          <!-- Driving Pressure -->
+          <div id="card-kpi-dp" class="bg-[#05080f] border-l-4 border-l-emerald-400 border border-slate-800/80 rounded-lg p-2 flex flex-col justify-between">
+            <div class="flex justify-between items-baseline">
+              <span class="text-[10px] font-bold uppercase opacity-90">ΔP Driving</span>
+              <span class="text-[9px] opacity-65 font-mono-num">cmH₂O</span>
+            </div>
+            <div id="kpi-dp" class="text-2xl font-black font-mono-num leading-none my-1">7.1</div>
+            <div class="text-[9px] opacity-75 font-mono-num">Alvo ≤ 14</div>
+          </div>
+
+          <!-- PEEP Total + Auto-PEEP -->
+          <div id="card-kpi-peep" class="bg-[#05080f] border-l-4 border-l-emerald-400 border border-slate-800/80 rounded-lg p-2 flex flex-col justify-between">
+            <div class="flex justify-between items-baseline">
+              <span class="text-[10px] font-bold uppercase opacity-90">PEEPtot</span>
+              <span class="text-[9px] opacity-65 font-mono-num">cmH₂O</span>
+            </div>
+            <div class="flex items-baseline gap-1 my-1">
+              <span id="kpi-peep" class="text-2xl font-black font-mono-num leading-none">5.0</span>
+              <span id="kpi-autopeep" class="text-[11px] font-bold font-mono-num opacity-85">(+0.0)</span>
+            </div>
+            <div class="text-[9px] opacity-75 font-mono-num">Pméd: <span id="kpi-pmean">8.1</span></div>
+          </div>
+
+          <!-- Volume Corrente Exalado -->
+          <div id="card-kpi-vt" class="bg-[#05080f] border-l-4 border-l-sky-400 border border-slate-800/80 rounded-lg p-2 flex flex-col justify-between">
+            <div class="flex justify-between items-baseline">
+              <span class="text-[10px] font-bold uppercase text-sky-300/90">VTe</span>
+              <span class="text-[9px] text-slate-500 font-mono-num">mL</span>
+            </div>
+            <div id="kpi-vt" class="text-2xl font-black font-mono-num text-sky-400 leading-none my-1">460</div>
+            <div id="kpi-vt-sub" class="text-[10px] font-mono-num font-bold opacity-85">6.6 mL/kg</div>
+          </div>
+
+          <!-- Volume Minuto & FR -->
+          <div class="bg-[#05080f] border-l-4 border-l-emerald-400 border border-slate-800/80 rounded-lg p-2 flex flex-col justify-between">
+            <div class="flex justify-between items-baseline">
+              <span class="text-[10px] font-bold uppercase text-emerald-300/90">VMin (VE)</span>
+              <span class="text-[9px] text-slate-500 font-mono-num">L/min</span>
+            </div>
+            <div id="kpi-ve" class="text-2xl font-black font-mono-num text-emerald-400 leading-none my-1">6.4</div>
+            <div class="text-[10px] text-slate-400 font-mono-num">FR: <span id="kpi-rr-tot" class="text-emerald-300 font-bold">14</span> irpm</div>
+          </div>
+
+          <!-- Mecânica Estática: Cst e Rva (largura total 2 cols) -->
+          <div class="col-span-2 bg-[#05080f] border border-slate-800/90 rounded-lg p-2 grid grid-cols-3 gap-1.5 text-center">
+            <div>
+              <div class="text-[9px] text-slate-400 uppercase font-semibold">Cst</div>
+              <div id="mon-cst" class="text-sm font-black font-mono-num text-sky-300">65</div>
+              <div class="text-[8px] text-slate-500">mL/cmH₂O</div>
+            </div>
+            <div class="border-x border-slate-800">
+              <div class="text-[9px] text-slate-400 uppercase font-semibold">Rva</div>
+              <div id="mon-rva" class="text-sm font-black font-mono-num text-amber-300">6</div>
+              <div class="text-[8px] text-slate-500">cmH₂O/L/s</div>
+            </div>
+            <div>
+              <div class="text-[9px] text-slate-400 uppercase font-semibold">Rel. I:E</div>
+              <div id="kpi-ie" class="text-sm font-black font-mono-num text-emerald-300">1:3.8</div>
+              <div id="mon-tau" class="text-[8px] text-slate-500">τ: 0.39s</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. BARRA INFERIOR DE CONTROLES TÁTEIS DO VENTILADOR (ESTILO KNOBS/TILES) -->
+      <footer class="bg-[#0a0f18] border border-slate-800/90 rounded-xl p-2">
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+
+          <!-- TILE 1: VT (VCV) ou ΔPinsp / PS (PCV/PSV) -->
+          <div id="box-vt" class="bg-[#111827] border border-sky-500/35 rounded-xl p-2 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase text-sky-300">VT (Volume)</span>
+              <span id="val-vt-mlkg" class="text-[9px] font-mono-num bg-sky-500/15 text-sky-300 px-1.5 py-0.5 rounded font-bold">6.6/kg</span>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <button data-step="-10" data-target="vtSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">−</button>
+              <div class="text-center leading-none">
+                <span id="val-vt" class="text-lg font-black font-mono-num text-white">460</span>
+                <span class="text-[9px] text-slate-400 block">mL</span>
+              </div>
+              <button data-step="10" data-target="vtSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">+</button>
+            </div>
+            <input id="input-vt" type="range" min="220" max="750" step="10" value="460" class="w-full vent-slider" />
+          </div>
+
+          <div id="box-pinsp" class="hidden bg-[#111827] border border-yellow-500/35 rounded-xl p-2 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between">
+              <span id="label-pinsp" class="text-[10px] font-bold uppercase text-yellow-300">ΔP Insp</span>
+              <span class="text-[9px] font-mono-num text-slate-400">cmH₂O</span>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <button data-step="-1" data-target="pinspSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">−</button>
+              <div class="text-center leading-none">
+                <span id="val-pinsp" class="text-lg font-black font-mono-num text-yellow-300">+14</span>
+                <span class="text-[9px] text-slate-400 block">sobre PEEP</span>
+              </div>
+              <button data-step="1" data-target="pinspSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">+</button>
+            </div>
+            <input id="input-pinsp" type="range" min="5" max="34" step="1" value="14" class="w-full vent-slider" />
+          </div>
+
+          <!-- TILE 2: PEEP -->
+          <div class="bg-[#111827] border border-amber-500/35 rounded-xl p-2 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase text-amber-300">PEEP</span>
+              <span class="text-[9px] font-mono-num text-slate-400">cmH₂O</span>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <button data-step="-1" data-target="peepSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">−</button>
+              <div class="text-center leading-none">
+                <span id="val-peep" class="text-lg font-black font-mono-num text-amber-300">5</span>
+                <span class="text-[9px] text-slate-400 block">extrínseca</span>
+              </div>
+              <button data-step="1" data-target="peepSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">+</button>
+            </div>
+            <input id="input-peep" type="range" min="0" max="22" step="1" value="5" class="w-full vent-slider" />
+          </div>
+
+          <!-- TILE 3: FREQUÊNCIA RESPIRATÓRIA -->
+          <div class="bg-[#111827] border border-emerald-500/35 rounded-xl p-2 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between">
+              <span id="label-rr" class="text-[10px] font-bold uppercase text-emerald-300">Freq (f)</span>
+              <span class="text-[9px] font-mono-num text-slate-400">irpm</span>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <button data-step="-1" data-target="rrSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">−</button>
+              <div class="text-center leading-none">
+                <span id="val-rr" class="text-lg font-black font-mono-num text-emerald-300">14</span>
+                <span id="val-rr-sub" class="text-[9px] text-slate-400 block">mandatória</span>
+              </div>
+              <button data-step="1" data-target="rrSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">+</button>
+            </div>
+            <input id="input-rr" type="range" min="8" max="35" step="1" value="14" class="w-full vent-slider" />
+          </div>
+
+          <!-- TILE 4: FLUXO (VCV) / TINSP (PCV) / ESENS (PSV) -->
+          <div id="box-flow" class="bg-[#111827] border border-teal-500/35 rounded-xl p-2 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[10px] font-bold uppercase text-teal-300">Fluxo</span>
+              <button id="btn-toggle-wave" class="text-[9px] font-mono-num bg-teal-500/20 hover:bg-teal-500/35 text-teal-200 px-1.5 py-0.5 rounded font-bold transition" title="Alternar Onda Quadrada / Desacelerada">
+                ⊓ Quad
+              </button>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <button data-step="-5" data-target="flowSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">−</button>
+              <div class="text-center leading-none">
+                <span id="val-flow" class="text-lg font-black font-mono-num text-teal-300">50</span>
+                <span class="text-[9px] text-slate-400 block">L/min</span>
+              </div>
+              <button data-step="5" data-target="flowSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">+</button>
+            </div>
+            <input id="input-flow" type="range" min="25" max="90" step="5" value="50" class="w-full vent-slider" />
+          </div>
+
+          <div id="box-tinsp" class="hidden bg-[#111827] border border-teal-500/35 rounded-xl p-2 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase text-teal-300">Tinsp</span>
+              <span class="text-[9px] font-mono-num text-slate-400">seg</span>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <button data-step="-0.05" data-target="tinspSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">−</button>
+              <div class="text-center leading-none">
+                <span id="val-tinsp" class="text-lg font-black font-mono-num text-teal-300">1.00</span>
+                <span class="text-[9px] text-slate-400 block">tempo insp</span>
+              </div>
+              <button data-step="0.05" data-target="tinspSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">+</button>
+            </div>
+            <input id="input-tinsp" type="range" min="0.5" max="2.2" step="0.05" value="1.0" class="w-full vent-slider" />
+          </div>
+
+          <div id="box-esens" class="hidden bg-[#111827] border border-teal-500/35 rounded-xl p-2 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase text-teal-300">Ciclagem</span>
+              <span class="text-[9px] font-mono-num text-slate-400">% Pico</span>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <button data-step="-5" data-target="esensSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">−</button>
+              <div class="text-center leading-none">
+                <span id="val-esens" class="text-lg font-black font-mono-num text-teal-300">25%</span>
+                <span class="text-[9px] text-slate-400 block">Esens fluxo</span>
+              </div>
+              <button data-step="5" data-target="esensSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">+</button>
+            </div>
+            <input id="input-esens" type="range" min="10" max="65" step="5" value="25" class="w-full vent-slider" />
+          </div>
+
+          <!-- TILE 5: RAMPA / RISE TIME (NOVO CONTROLE INTEGRADO COM SVG DINÂMICO) -->
+          <div id="box-rise" class="bg-[#111827] border border-violet-500/40 rounded-xl p-2 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[10px] font-bold uppercase text-violet-300">Rampa</span>
+              <!-- Mini ícone SVG dinâmico da inclinação da rampa -->
+              <svg id="rise-svg" class="w-8 h-3.5 text-violet-300" viewBox="0 0 36 16" fill="none">
+                <path id="rise-svg-path" d="M2 14 L12 3 L34 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <button data-step="-0.05" data-target="riseTimeSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">−</button>
+              <div class="text-center leading-none">
+                <span id="val-rise" class="text-lg font-black font-mono-num text-violet-300">0.15</span>
+                <span id="val-rise-sub" class="text-[9px] text-slate-400 block">seg (Média)</span>
+              </div>
+              <button data-step="0.05" data-target="riseTimeSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">+</button>
+            </div>
+            <input id="input-rise" type="range" min="0.05" max="0.40" step="0.05" value="0.15" class="w-full vent-slider" />
+          </div>
+
+          <!-- TILE 6: SENSIBILIDADE (TRIGGER) -->
+          <div class="bg-[#111827] border border-indigo-500/35 rounded-xl p-2 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase text-indigo-300">Trigger</span>
+              <span class="text-[9px] font-mono-num text-slate-400">L/min</span>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <button data-step="-0.5" data-target="triggerSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">−</button>
+              <div class="text-center leading-none">
+                <span id="val-trigger" class="text-lg font-black font-mono-num text-indigo-300">2.0</span>
+                <span class="text-[9px] text-slate-400 block">disparo fluxo</span>
+              </div>
+              <button data-step="0.5" data-target="triggerSet" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">+</button>
+            </div>
+            <input id="input-trigger" type="range" min="0.5" max="5.0" step="0.5" value="2.0" class="w-full vent-slider" />
+          </div>
+
+          <!-- TILE 7: FiO2 -->
+          <div class="col-span-2 sm:col-span-1 bg-[#111827] border border-cyan-500/35 rounded-xl p-2 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase text-cyan-300">FiO₂</span>
+              <span id="val-pf-mini" class="text-[9px] font-mono-num text-slate-400">P/F 420</span>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <button data-step="-5" data-target="fio2Set" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">−</button>
+              <div class="text-center leading-none">
+                <span id="val-fio2" class="text-lg font-black font-mono-num text-cyan-300">35%</span>
+                <span class="text-[9px] text-slate-400 block">oxigênio</span>
+              </div>
+              <button data-step="5" data-target="fio2Set" class="btn-step w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 flex items-center justify-center">+</button>
+            </div>
+            <input id="input-fio2" type="range" min="21" max="100" step="5" value="35" class="w-full vent-slider" />
+          </div>
+
+        </div>
+      </footer>
+    </section>
+
+    <!-- ==================================================================
+         PAINEL LATERAL CLÍNICO / INSTRUTOR (RETRÁTIL PARA TELA CHEIA DO VENTILADOR)
+    ================================================================== -->
+    <aside id="clinical-drawer" class="w-full lg:w-[340px] xl:w-[360px] shrink-0 bg-[#0b111e] border border-slate-800 rounded-2xl p-2.5 flex flex-col gap-2.5">
+      <!-- Abas de Navegação do Painel Clínico -->
+      <div class="bg-[#06090f] border border-slate-800 rounded-xl p-1 grid grid-cols-5 gap-1">
+        <button data-tab="CASE" class="btn-right-tab bg-sky-600 text-white py-1.5 rounded-lg text-[10px] font-bold transition">Caso</button>
+        <button data-tab="ASYNC" class="btn-right-tab text-slate-400 hover:bg-slate-800 py-1.5 rounded-lg text-[10px] font-bold transition relative">
+          Assinc.
+          <span id="dot-tab-async" class="hidden absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+        </button>
+        <button data-tab="ABG" class="btn-right-tab text-slate-400 hover:bg-slate-800 py-1.5 rounded-lg text-[10px] font-bold transition">Gaso</button>
+        <button data-tab="DOPE" class="btn-right-tab text-slate-400 hover:bg-slate-800 py-1.5 rounded-lg text-[10px] font-bold transition relative">
+          DOPE
+          <span id="dot-tab-dope" class="hidden absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+        </button>
+        <button data-tab="GUIDE" class="btn-right-tab text-slate-400 hover:bg-slate-800 py-1.5 rounded-lg text-[10px] font-bold transition">Metas</button>
+      </div>
+
+      <!-- Conteúdo Rolável das Abas -->
+      <div class="flex-1 overflow-y-auto pr-0.5 space-y-2.5">
+
+        <!-- ABA 1: CENÁRIO CLÍNICO (CASO) -->
+        <div id="tab-content-CASE" class="flex flex-col gap-2.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-sky-400 px-0.5">
+            Selecionar Cenário Fisiopatológico
+          </div>
+          <div id="scenario-buttons" class="grid grid-cols-1 gap-1.5"></div>
+
+          <div class="bg-[#06090f] border border-slate-800 rounded-xl p-3 text-[11px] text-slate-300 leading-relaxed">
+            <div class="font-bold text-sky-300 mb-1">História & Mecânica Pulmonar:</div>
+            <p id="clinical-brief"></p>
+            <div class="mt-2 pt-2 border-t border-slate-800 flex items-center justify-between text-[10px] font-mono-num text-slate-400">
+              <span id="mech-cst">Cst: 65 mL/cmH₂O</span>
+              <span id="mech-rva">Rva: 6 cmH₂O/L/s</span>
+              <span id="mech-tau">τ: 0.39s</span>
+            </div>
+          </div>
+
+          <div id="case-async-summary" class="bg-[#06090f] border border-slate-800 rounded-xl p-3 text-[11px] text-slate-400"></div>
+        </div>
+
+        <!-- ABA 2: ASSINCRONIAS PACIENTE-VENTILADOR -->
+        <div id="tab-content-ASYNC" class="hidden flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Treinar Assincronia</span>
+            <span id="badge-async-resolved" class="hidden text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold">
+              ✓ Corrigida!
+            </span>
+          </div>
+
+          <select id="select-asynchrony" class="w-full bg-[#06090f] border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-100 focus:outline-none focus:border-amber-400 cursor-pointer"></select>
+
+          <div id="async-feedback-box" class="text-[11px] text-slate-400"></div>
+
+          <div class="bg-[#06090f] border border-slate-800 rounded-xl p-3 text-xs flex flex-col gap-2">
+            <div id="guide-async-name" class="font-bold text-amber-300 text-sm"></div>
+            <div id="guide-async-phase" class="text-[11px] text-slate-400"></div>
+            <div class="text-[11px] text-slate-300 bg-slate-900/90 p-2.5 rounded-lg border border-slate-800">
+              <strong class="text-sky-300 block mb-0.5">Achado Gráfico nas Curvas:</strong>
+              <span id="guide-async-clue"></span>
+            </div>
+            <div class="text-[11px] text-slate-300 bg-slate-900/90 p-2.5 rounded-lg border border-slate-800">
+              <strong class="text-rose-300 block mb-0.5">Fisiopatologia:</strong>
+              <span id="guide-async-patho"></span>
+            </div>
+            <div class="text-[11px] text-emerald-200 bg-emerald-950/30 p-2.5 rounded-lg border border-emerald-500/40">
+              <strong class="text-emerald-300 block mb-0.5">Como Resolver nos Controles:</strong>
+              <span id="guide-async-fix"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ABA 3: GASOMETRIA E HEMODINÂMICA -->
+        <div id="tab-content-ABG" class="hidden flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-rose-400">Gasometria Arterial</span>
+            <span class="text-[10px] font-mono-num bg-[#06090f] px-2 py-0.5 rounded border border-slate-800 text-slate-400">Tempo Real</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div id="card-abg-ph" class="p-2.5 rounded-xl border bg-[#06090f] border-slate-800">
+              <div class="text-[10px] uppercase font-mono-num opacity-80">pH Arterial</div>
+              <div id="abg-ph" class="text-lg font-black font-mono-num text-emerald-300">7.40</div>
+              <div id="abg-ph-desc" class="text-[10px] opacity-75">Normal (7,35–7,45)</div>
+            </div>
+
+            <div id="card-abg-paco2" class="p-2.5 rounded-xl border bg-[#06090f] border-slate-800">
+              <div class="text-[10px] uppercase font-mono-num opacity-80">PaCO₂</div>
+              <div id="abg-paco2" class="text-lg font-black font-mono-num text-slate-100">40.0</div>
+              <div id="abg-etco2" class="text-[10px] opacity-75">EtCO₂: 37 mmHg</div>
+            </div>
+
+            <div id="card-abg-pao2" class="p-2.5 rounded-xl border bg-[#06090f] border-slate-800">
+              <div class="text-[10px] uppercase font-mono-num opacity-80">PaO₂ / SaO₂</div>
+              <div id="abg-pao2" class="text-lg font-black font-mono-num text-sky-300">112 (99%)</div>
+              <div class="text-[10px] opacity-75">mmHg</div>
+            </div>
+
+            <div class="p-2.5 rounded-xl border bg-[#06090f] border-slate-800">
+              <div class="text-[10px] uppercase font-mono-num text-slate-400">Rel. P/F & HCO₃⁻</div>
+              <div id="abg-pf" class="text-lg font-black font-mono-num text-indigo-300">320 (24)</div>
+              <div id="abg-pf-desc" class="text-[10px] text-slate-400">Oxigenação OK</div>
+            </div>
+          </div>
+
+          <div class="bg-[#06090f] border border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] font-bold text-amber-300 mb-2">Monitor Hemodinâmico Acoplado</div>
+            <div class="grid grid-cols-4 gap-1.5 text-center font-mono-num mb-2.5">
+              <div class="bg-slate-900/90 rounded-lg p-1.5 border border-slate-800">
+                <div class="text-[9px] text-slate-400">FC</div>
+                <div id="hemo-hr" class="text-sm font-black text-emerald-400">76</div>
+              </div>
+              <div class="bg-slate-900/90 rounded-lg p-1.5 border border-slate-800">
+                <div class="text-[9px] text-slate-400">PAM</div>
+                <div id="hemo-map" class="text-sm font-black text-rose-300">88</div>
+              </div>
+              <div class="bg-slate-900/90 rounded-lg p-1.5 border border-slate-800">
+                <div class="text-[9px] text-slate-400">DC</div>
+                <div id="hemo-co" class="text-sm font-black text-amber-300">5.4</div>
+              </div>
+              <div class="bg-slate-900/90 rounded-lg p-1.5 border border-slate-800">
+                <div class="text-[9px] text-slate-400">ΔPP</div>
+                <div id="hemo-ppv" class="text-sm font-black text-sky-300">8%</div>
+              </div>
+            </div>
+            <p id="hemo-explanation" class="text-[11px] leading-relaxed text-slate-300"></p>
+          </div>
+        </div>
+
+        <!-- ABA 4: INTERCORRÊNCIAS AGUDAS (DOPE) -->
+        <div id="tab-content-DOPE" class="hidden flex flex-col gap-2">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-rose-400">Intercorrências Agudas (DOPE)</div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Dispare uma emergência à beira-leito e use a <strong>Pausa Inspiratória</strong> na tela do ventilador para diferenciar causas resistivas (Ppico isolada) de elásticas (Pplat sobe junto).
+          </p>
+          <div id="dope-buttons-list" class="flex flex-col gap-1.5"></div>
+        </div>
+
+        <!-- ABA 5: METAS DE VENTILAÇÃO PROTETORA -->
+        <div id="tab-content-GUIDE" class="hidden flex flex-col gap-2.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-400">Checklist Protetor</div>
+          <div class="bg-[#06090f] border border-slate-800 rounded-xl p-2.5 text-[11px] text-slate-300 leading-relaxed">
+            <strong id="target-scenario-title" class="text-sky-300 block mb-1"></strong>
+            <span id="target-scenario-desc"></span>
+          </div>
+          <div id="checklist-items" class="flex flex-col gap-1.5 text-xs"></div>
+        </div>
+
+      </div>
+    </aside>
+  </div>
+
+  <!-- ====================================================================
+       MOTOR FÍSICO, FISIOLÓGICO E GRÁFICO EM TEMPO REAL (60 FPS)
+  ==================================================================== -->
+  <script>
+    // ====================================================================
+    // 1. BANCO DE CENÁRIOS CLÍNICOS, ASSINCRONIAS E EVENTOS DOPE
+    // ====================================================================
+    const SCENARIOS = {
+      normal: {
+        id: 'normal',
+        name: 'Pulmão Normal (Pós-Op)',
+        subtitle: 'Complacência e resistência preservadas',
+        baseCompliance: 65,
+        baseResistance: 6,
+        baseShunt: 0.05,
+        optimalPeep: 5,
+        vco2: 200,
+        hco3: 24,
+        baseHR: 76,
+        baseMAP: 88,
+        baseCO: 5.4,
+        preloadSensitivity: 0.8,
+        lvFailure: false,
+        neuralDrivePmus: 6,
+        neuralFreq: 14,
+        clinicalBrief: 'Paciente de 70 kg intubado para pós-operatório imediato de neurocirurgia. Parênquima pulmonar íntegro e hemodinâmica estável.',
+        protectiveTargets: 'VT 6–8 mL/kg (420–560 mL), PEEP 5 cmH₂O, Driving Pressure ≤ 14 cmH₂O e normocapnia (PaCO₂ 35–45 mmHg).'
+      },
+      ards: {
+        id: 'ards',
+        name: 'SDRA Grave (Baby Lung)',
+        subtitle: 'Restritivo severo + Shunt elevado',
+        baseCompliance: 22,
+        baseResistance: 11,
+        baseShunt: 0.44,
+        optimalPeep: 14,
+        vco2: 240,
+        hco3: 22,
+        baseHR: 108,
+        baseMAP: 74,
+        baseCO: 5.8,
+        preloadSensitivity: 1.0,
+        lvFailure: false,
+        neuralDrivePmus: 13,
+        neuralFreq: 24,
+        clinicalBrief: 'Choque séptico pulmonar com SDRA grave (P/F < 100). Pulmão funcionalmente pequeno e rígido ("Baby Lung"), com colapso alveolar dependente.',
+        protectiveTargets: 'VT 4–6 mL/kg (280–420 mL), Pplat ≤ 30 cmH₂O, Driving Pressure ≤ 14 cmH₂O, titular PEEP (12–16) para recrutar shunt. Hipercapnia permissiva (pH ≥ 7,20).'
+      },
+      copd: {
+        id: 'copd',
+        name: 'DPOC Exacerbado',
+        subtitle: 'Obstrutivo + Auto-PEEP / Esforço ineficaz',
+        baseCompliance: 82,
+        baseResistance: 24,
+        baseShunt: 0.14,
+        optimalPeep: 6,
+        vco2: 215,
+        hco3: 31,
+        baseHR: 98,
+        baseMAP: 82,
+        baseCO: 5.0,
+        preloadSensitivity: 1.3,
+        lvFailure: false,
+        neuralDrivePmus: 11,
+        neuralFreq: 20,
+        clinicalBrief: 'Enfisematoso grave com broncoespasmo infeccioso. Constante de tempo longa (τ ≈ 1,9 s). Alto risco de aprisionamento aéreo (Auto-PEEP) e esforço ineficaz.',
+        protectiveTargets: 'Baixa FR (10–14 irpm), relação I:E longa (1:3 a 1:5), PEEP extrínseca ~80% da Auto-PEEP, ciclagem na PSV em 40–55%.'
+      },
+      asthma: {
+        id: 'asthma',
+        name: 'Mal Asmático (Broncoespasmo)',
+        subtitle: 'Resistência extrema + Hiperinsuflação',
+        baseCompliance: 52,
+        baseResistance: 34,
+        baseShunt: 0.12,
+        optimalPeep: 4,
+        vco2: 220,
+        hco3: 24,
+        baseHR: 118,
+        baseMAP: 76,
+        baseCO: 4.8,
+        preloadSensitivity: 1.5,
+        lvFailure: false,
+        neuralDrivePmus: 14,
+        neuralFreq: 22,
+        clinicalBrief: 'Crise asmática quase-fatal. Ppico explode em VCV, enquanto Pplat reflete a hiperinsuflação dinâmica (Auto-PEEP). Risco iminente de barotrauma e choque.',
+        protectiveTargets: 'Alargar Texp ao máximo (FR 8–12 irpm, Fluxo alto 60–80 L/min em VCV), manter Pplat < 30 cmH₂O e reduzir Auto-PEEP com hipercapnia permissiva.'
+      },
+      hypovolemic: {
+        id: 'hypovolemic',
+        name: 'Choque Hipovolêmico',
+        subtitle: 'Extrema sensibilidade hemodinâmica à PEEP',
+        baseCompliance: 58,
+        baseResistance: 7,
+        baseShunt: 0.07,
+        optimalPeep: 5,
+        vco2: 190,
+        hco3: 18,
+        baseHR: 122,
+        baseMAP: 62,
+        baseCO: 3.4,
+        preloadSensitivity: 2.6,
+        lvFailure: false,
+        neuralDrivePmus: 10,
+        neuralFreq: 22,
+        clinicalBrief: 'Politraumatizado após hemorragia aguda. Veia cava colabada: qualquer elevação da pressão intratorácica (PEEP ou Auto-PEEP) reduz o retorno venoso e derruba a PAM.',
+        protectiveTargets: 'Manter PEEP mínima fisiológica (3–5 cmH₂O), evitar hiperinsuflação e observar a queda do ΔPP (PPV) conforme reduz a pressão intratorácica.'
+      },
+      cardiogenic: {
+        id: 'cardiogenic',
+        name: 'Edema Agudo (Cardiogênico)',
+        subtitle: 'Congestão alveolar + Falência de VE',
+        baseCompliance: 34,
+        baseResistance: 13,
+        baseShunt: 0.32,
+        optimalPeep: 10,
+        vco2: 205,
+        hco3: 21,
+        baseHR: 106,
+        baseMAP: 68,
+        baseCO: 3.3,
+        preloadSensitivity: 0.4,
+        lvFailure: true,
+        neuralDrivePmus: 12,
+        neuralFreq: 24,
+        clinicalBrief: 'Infarto anterior extenso com Edema Agudo de Pulmão cardiogênico. A pressão positiva reduz a pressão transmural (pós-carga) do VE e recruta alvéolos inundados.',
+        protectiveTargets: 'Titular PEEP para 8–12 cmH₂O: observe o aumento benéfico do Débito Cardíaco e da PAM junto com a melhora da relação PaO₂/FiO₂.'
+      }
+    };
+
+    const ASYNCHRONIES = {
+      none: {
+        id: 'none',
+        name: 'Sem Assincronia Forçada (Fisiológico)',
+        phase: 'Acoplamento Normal',
+        waveformClue: 'Curvas suaves e regulares. Assincronias ainda podem surgir se o ajuste gerar Auto-PEEP, fluxo baixo ou rampa agressiva.',
+        pathophysiology: 'O tempo neural e a demanda de fluxo do paciente estão acoplados aos parâmetros do ventilador.',
+        howToFix: 'Mantenha parâmetros de ventilação protetora.'
+      },
+      ineffective_trigger: {
+        id: 'ineffective_trigger',
+        name: 'Esforço Ineficaz (Ineffective Trigger)',
+        phase: 'Fase de Disparo (Expiração)',
+        waveformClue: 'Queda negativa na curva de Pressão acompanhada de subida ("barriga" positiva) na curva de Fluxo Expiratório, sem disparar ciclo.',
+        pathophysiology: 'Causada por Auto-PEEP elevada (hiperinsuflação dinâmica) ou sensibilidade dura. O diafragma contrai, mas não vence a Auto-PEEP.',
+        howToFix: '1. Reduza a Auto-PEEP (diminua a FR para ≤ 14 irpm). 2. Ajuste a PEEP extrínseca para ~75-85% da Auto-PEEP. 3. Deixe o Trigger ≤ 2,0 L/min.'
+      },
+      double_trigger: {
+        id: 'double_trigger',
+        name: 'Duplo Disparo (Breath Stacking)',
+        phase: 'Transição Ciclagem / Disparo',
+        waveformClue: 'Dois ciclos inspiratórios colados sem expiração completa entre eles, dobrando perigosamente o Volume Corrente e a Pplatô.',
+        pathophysiology: 'O tempo inspiratório neural do paciente (Ti neural) é maior que o tempo mecânico do ventilador. O aparelho cicla, mas o paciente continua puxando ar.',
+        howToFix: '1. Em VCV: Aumente o Tinsp (reduza o Fluxo para ≤ 45 L/min) ou aumente VT (≥ 480 mL). 2. Em PCV: Aumente o Tinsp ≥ 1,15 s. 3. Em PSV: Reduza a % de ciclagem ≤ 20%.'
+      },
+      flow_starvation: {
+        id: 'flow_starvation',
+        name: 'Fome de Fluxo (Fluxo Insuficiente)',
+        phase: 'Fase de Fluxo Inspiratório',
+        waveformClue: 'Escavação côncava ("mordida" para baixo) na rampa da curva de Pressão × Tempo durante a inspiração.',
+        pathophysiology: 'A velocidade de entrega do ar ajustada no ventilador é menor que a demanda neural voraz do paciente (ou rampa muito lenta em PCV/PSV).',
+        howToFix: '1. Em VCV: Aumente o Fluxo ≥ 65 L/min ou mude a onda para Desacelerada. 2. Ou altere para PCV/PSV com Rampa rápida (≤ 0,15 s).'
+      },
+      flow_overshoot: {
+        id: 'flow_overshoot',
+        name: 'Fluxo Excessivo (Overshoot de Pressão)',
+        phase: 'Início da Pressurização (Rampa)',
+        waveformClue: 'Espícula aguda (pico inicial acima do platô alvo) logo no começo da curva de Pressão × Tempo em PCV ou PSV.',
+        pathophysiology: 'A Rampa de Pressurização (Rise Time) está rápida demais (0,05 s) para a impedância resistiva do tubo/vias aéreas.',
+        howToFix: '1. Desacelere a Rampa (Rise Time) no painel inferior para ≥ 0,15 s (ex: 0,15 s a 0,25 s) até suavizar o canto superior esquerdo da curva de pressão.'
+      },
+      premature_cycling: {
+        id: 'premature_cycling',
+        name: 'Ciclagem Precoce (Premature Cycling)',
+        phase: 'Fase de Ciclagem',
+        waveformClue: 'Amputação e inversão positiva logo no início do pico de fluxo expiratório, com queda terminal da pressão.',
+        pathophysiology: 'O ventilador abre a válvula exalatória enquanto a musculatura inspiratória ainda está contraída (Ti mecânico < Ti neural).',
+        howToFix: '1. Em PSV: Reduza a % de ciclagem a fluxo para ≤ 15%. 2. Em PCV: Aumente o Tempo Inspiratório (Tinsp ≥ 1,15 s).'
+      },
+      delayed_cycling: {
+        id: 'delayed_cycling',
+        name: 'Ciclagem Tardia (Delayed Cycling)',
+        phase: 'Fase de Ciclagem',
+        waveformClue: 'Espícula de alta pressão (spike terminal) ao final da inspiração porque o paciente tenta exalar ativamente contra a válvula fechada.',
+        pathophysiology: 'Clássico do DPOC em PSV (ou PCV com Tinsp longo): a resistência alta atrasa a queda do fluxo até 25%, prolongando demais a inspiração.',
+        howToFix: '1. Em PSV: Aumente a % de ciclagem a fluxo para ≥ 45%. 2. Em PCV: Reduza o Tinsp para ≤ 0,85 s.'
+      },
+      auto_trigger: {
+        id: 'auto_trigger',
+        name: 'Autodisparo (Auto-Triggering)',
+        phase: 'Fase de Disparo',
+        waveformClue: 'Ciclos extras disparados em alta frequência sem deflexão negativa prévia (sem esforço muscular real do paciente).',
+        pathophysiology: 'Causado por vazamento no circuito/cuff ou sensibilidade (Trigger) ajustada de forma excessivamente sensível (< 1,5 L/min).',
+        howToFix: '1. Aumente o limiar do Trigger (≥ 2,5 L/min). 2. Se houver Vazamento de Cuff ativo na aba DOPE, corrija-o.'
+      },
+      reverse_trigger: {
+        id: 'reverse_trigger',
+        name: 'Disparo Reverso (Entrainment)',
+        phase: 'Meio/Fim da Inspiração Controlada',
+        waveformClue: 'Em ciclos controlados a tempo, surge uma contração diafragmática reflexa tardia no meio da insuflação, deformando a pressão e o fluxo.',
+        pathophysiology: 'Acoplamento neuromecânico reflexo (1:1) desencadeado pela insuflação passiva em pacientes sedados.',
+        howToFix: '1. Mude para modo espontâneo (PSV) simulando despertar, ou 2. Ajuste a FR controlada acima do ritmo reflexo (≥ 22 irpm).'
+      }
+    };
+
+    const DOPE_EVENTS = [
+      { id: 'none', title: 'Sem Intercorrência (Tubo Permeável)', desc: 'Via aérea pérvia, cuff selado e pleura íntegra.' },
+      { id: 'secretion_plug', title: 'Rolha de Secreção / Mordedura TOT', desc: '↑↑ Ppico com Pplat normal (aumento isolado de Rva) + serrilhado.' },
+      { id: 'pneumothorax', title: 'Pneumotórax Hipertensivo', desc: '↑↑ Ppico e ↑↑ Pplat (queda abrupta de Cst) + Choque Obstrutivo.' },
+      { id: 'selective_tot', title: 'Intubação Seletiva (Brônquio Direito)', desc: 'Queda súbita de ~50% na Complacência Estática + Hipoxemia.' },
+      { id: 'cuff_leak', title: 'Vazamento de Cuff / Desconexão Parcial', desc: 'Curva de Volume não retorna a zero na expiração + risco de Autodisparo.' }
+    ];
+
+    const PARAM_BOUNDS = {
+      vtSet: { min: 220, max: 750, decimals: 0 },
+      pinspSet: { min: 5, max: 34, decimals: 0 },
+      peepSet: { min: 0, max: 22, decimals: 0 },
+      rrSet: { min: 8, max: 35, decimals: 0 },
+      flowSet: { min: 25, max: 90, decimals: 0 },
+      tinspSet: { min: 0.5, max: 2.2, decimals: 2 },
+      esensSet: { min: 10, max: 65, decimals: 0 },
+      riseTimeSet: { min: 0.05, max: 0.40, decimals: 2 },
+      triggerSet: { min: 0.5, max: 5.0, decimals: 1 },
+      fio2Set: { min: 21, max: 100, decimals: 0 }
+    };
+
+    // ====================================================================
+    // 2. ESTADO GLOBAL DO SIMULADOR
+    // ====================================================================
+    const state = {
+      scenarioId: 'normal',
+      forcedAsynchrony: 'none',
+      dopeEvent: 'none',
+      viewLayout: 'SCALARS',
+      activeRightTab: 'CASE',
+      drawerOpen: true,
+      ibwKg: 70,
+      mode: 'VCV',
+      flowWave: 'SQUARE',
+      vtSet: 460,
+      pinspSet: 14,
+      peepSet: 5,
+      rrSet: 14,
+      flowSet: 50,
+      tinspSet: 1.0,
+      fio2Set: 35,
+      triggerSet: 2.0,
+      esensSet: 25,
+      riseTimeSet: 0.15,
+      o2BoostActive: false,
+      o2BoostTimer: null,
+      audioAlarmEnabled: false,
+      isFrozen: false,
+      activeHold: 'NONE', // 'NONE' | 'INSP_HOLD' | 'EXP_HOLD'
+      holdTimer: null,
+      physiology: null
+    };
+
+    // ====================================================================
+    // 3. SINTETIZADOR DE ALARME SONORO OPCIONAL (WEB AUDIO API)
+    // ====================================================================
+    let audioCtx = null;
+    let lastBeepTime = 0;
+    function playAlarmBeep(level) {
+      if (!state.audioAlarmEnabled) return;
+      const now = performance.now();
+      const interval = level === 'CRITICAL' ? 1400 : 2800;
+      if (now - lastBeepTime < interval) return;
+      lastBeepTime = now;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = level === 'CRITICAL' ? 880 : 520;
+        gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.06, audioCtx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.16);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.18);
+      } catch (err) {
+        // Ignora bloqueio de áudio automático
+      }
+    }
+
+    // ====================================================================
+    // 4. MOTOR MATEMÁTICO DE MECÂNICA, GASOMETRIA E HEMODINÂMICA
+    // ====================================================================
+    function computePhysiology() {
+      const sc = SCENARIOS[state.scenarioId];
+      const activeFio2 = state.o2BoostActive ? 100 : state.fio2Set;
+      let effectiveCst = sc.baseCompliance;
+      let effectiveRva = sc.baseResistance;
+      let leakFraction = 0;
+
+      // Recrutamento vs Hiperdistensão pela PEEP
+      if (state.scenarioId === 'ards' || state.scenarioId === 'cardiogenic') {
+        if (state.peepSet >= sc.optimalPeep - 3 && state.peepSet <= sc.optimalPeep + 3) {
+          effectiveCst += 7;
+        } else if (state.peepSet > sc.optimalPeep + 4) {
+          effectiveCst = Math.max(12, effectiveCst - (state.peepSet - sc.optimalPeep - 3) * 1.8);
+        }
+      } else if (state.peepSet > 12) {
+        effectiveCst = Math.max(20, effectiveCst - (state.peepSet - 12) * 2.2);
+      }
+
+      // Eventos DOPE
+      if (state.dopeEvent === 'secretion_plug') {
+        effectiveRva *= 2.4;
+      } else if (state.dopeEvent === 'pneumothorax') {
+        effectiveCst *= 0.42;
+        effectiveRva *= 1.3;
+      } else if (state.dopeEvent === 'selective_tot') {
+        effectiveCst *= 0.52;
+      } else if (state.dopeEvent === 'cuff_leak') {
+        leakFraction = 0.34;
+      }
+
+      const tau = (effectiveRva * effectiveCst) / 1000;
+      const effectiveRR = state.mode === 'PSV' ? Math.max(10, sc.neuralFreq) : state.rrSet;
+      const tCycle = 60 / effectiveRR;
+
+      let tInsp = 1.0;
+      if (state.mode === 'VCV') {
+        const flowLps = state.flowSet / 60;
+        const vtL = state.vtSet / 1000;
+        tInsp = state.flowWave === 'SQUARE' ? vtL / flowLps : (vtL / flowLps) * 1.35;
+        tInsp = Math.min(Math.max(0.35, tInsp), tCycle * 0.75);
+      } else if (state.mode === 'PCV') {
+        tInsp = Math.min(state.tinspSet, tCycle * 0.78);
+      } else {
+        const esensFactor = Math.log(100 / Math.max(5, state.esensSet));
+        tInsp = Math.min(Math.max(0.45, 0.35 + tau * esensFactor * 0.65), 2.8);
+      }
+
+      const tExp = Math.max(0.25, tCycle - tInsp);
+      const ieRatioNum = tExp / tInsp;
+
+      // Volume Corrente (afetado pela Rampa em modos pressóricos)
+      let vtDelivered = state.vtSet;
+      if (state.mode === 'PCV' || state.mode === 'PSV') {
+        const risePenaltyTime = Math.max(0, state.riseTimeSet - 0.10) * 0.45;
+        const effFillTime = Math.max(0.2, tInsp - risePenaltyTime);
+        const fillFraction = 1 - Math.exp(-effFillTime / Math.max(0.18, tau));
+        const patientBoost = state.mode === 'PSV' ? sc.neuralDrivePmus * 0.38 : sc.neuralDrivePmus * 0.15;
+        vtDelivered = Math.round((state.pinspSet + patientBoost) * effectiveCst * fillFraction);
+        vtDelivered = Math.max(120, Math.min(1150, vtDelivered));
+      }
+
+      // Auto-PEEP
+      const expEmptyFraction = Math.exp(-tExp / Math.max(0.15, tau * 1.15));
+      const trappedVol = vtDelivered * expEmptyFraction * (state.scenarioId === 'copd' || state.scenarioId === 'asthma' ? 1.55 : 0.75);
+      let rawAutoPeep = trappedVol / effectiveCst;
+      if (tExp >= 3.2 * tau && state.scenarioId !== 'copd' && state.scenarioId !== 'asthma') {
+        rawAutoPeep = 0;
+      }
+      const autoPeep = Math.max(0, Number(rawAutoPeep.toFixed(1)));
+
+      // Detecção e Resolução de Assincronias (incluindo Overshoot via Rampa)
+      let activeAsynchrony = state.forcedAsynchrony;
+      let asynchronyResolvedByUser = false;
+
+      if (state.forcedAsynchrony === 'ineffective_trigger') {
+        const peepWaterfallOk = state.peepSet >= autoPeep * 0.7 && state.peepSet <= autoPeep + 3;
+        if ((autoPeep < 2.2 || (peepWaterfallOk && tExp >= 2.3)) && state.triggerSet <= 2.2) {
+          activeAsynchrony = 'none';
+          asynchronyResolvedByUser = true;
+        }
+      } else if (state.forcedAsynchrony === 'double_trigger') {
+        if (
+          (state.mode === 'VCV' && (tInsp >= 1.1 || state.vtSet >= 480)) ||
+          (state.mode === 'PCV' && state.tinspSet >= 1.15) ||
+          (state.mode === 'PSV' && state.esensSet <= 20)
+        ) {
+          activeAsynchrony = 'none';
+          asynchronyResolvedByUser = true;
+        }
+      } else if (state.forcedAsynchrony === 'flow_starvation') {
+        if (
+          (state.mode === 'VCV' && (state.flowSet >= 65 || (state.flowWave === 'DECELERATING' && state.flowSet >= 55))) ||
+          (state.mode !== 'VCV' && state.riseTimeSet <= 0.15)
+        ) {
+          activeAsynchrony = 'none';
+          asynchronyResolvedByUser = true;
+        }
+      } else if (state.forcedAsynchrony === 'flow_overshoot') {
+        if (state.riseTimeSet >= 0.15 || state.mode === 'VCV') {
+          activeAsynchrony = 'none';
+          asynchronyResolvedByUser = true;
+        }
+      } else if (state.forcedAsynchrony === 'premature_cycling') {
+        if ((state.mode === 'PSV' && state.esensSet <= 15) || (state.mode === 'PCV' && state.tinspSet >= 1.15) || (state.mode === 'VCV' && tInsp >= 1.15)) {
+          activeAsynchrony = 'none';
+          asynchronyResolvedByUser = true;
+        }
+      } else if (state.forcedAsynchrony === 'delayed_cycling') {
+        if ((state.mode === 'PSV' && state.esensSet >= 45) || (state.mode === 'PCV' && state.tinspSet <= 0.85) || state.mode === 'VCV') {
+          activeAsynchrony = 'none';
+          asynchronyResolvedByUser = true;
+        }
+      } else if (state.forcedAsynchrony === 'auto_trigger') {
+        if (state.triggerSet >= 2.5 && state.dopeEvent !== 'cuff_leak') {
+          activeAsynchrony = 'none';
+          asynchronyResolvedByUser = true;
+        }
+      } else if (state.forcedAsynchrony === 'reverse_trigger') {
+        if (state.mode === 'PSV' || state.rrSet >= 22) {
+          activeAsynchrony = 'none';
+          asynchronyResolvedByUser = true;
+        }
+      }
+
+      // Assincronias emergentes espontâneas
+      if (state.forcedAsynchrony === 'none') {
+        if (autoPeep - state.peepSet > 5.0) {
+          activeAsynchrony = 'ineffective_trigger';
+        } else if (state.mode !== 'VCV' && state.riseTimeSet <= 0.06) {
+          activeAsynchrony = 'flow_overshoot';
+        } else if (state.mode !== 'VCV' && state.riseTimeSet >= 0.35 && sc.neuralDrivePmus >= 10) {
+          activeAsynchrony = 'flow_starvation';
+        } else if (state.mode === 'VCV' && state.flowSet < 35 && sc.neuralDrivePmus >= 10) {
+          activeAsynchrony = 'flow_starvation';
+        } else if (state.mode === 'PSV' && (state.scenarioId === 'copd' || state.scenarioId === 'asthma') && state.esensSet < 25) {
+          activeAsynchrony = 'delayed_cycling';
+        } else if ((state.triggerSet <= 1.0 || state.dopeEvent === 'cuff_leak') && state.triggerSet < 2.2) {
+          activeAsynchrony = 'auto_trigger';
+        }
+      }
+
+      if (activeAsynchrony === 'double_trigger') {
+        vtDelivered = Math.round(vtDelivered * 1.65);
+      }
+
+      const vtExhaled = Math.round(vtDelivered * (1 - leakFraction));
+      const vtMlPerKg = Number((vtDelivered / state.ibwKg).toFixed(1));
+
+      const peepTotal = Number(Math.max(state.peepSet, state.peepSet + autoPeep * 0.75).toFixed(1));
+      const drivingPressure = Number((vtDelivered / effectiveCst).toFixed(1));
+      const pPlat = Number((peepTotal + drivingPressure).toFixed(1));
+
+      let pPeak = pPlat;
+      if (state.mode === 'VCV') {
+        const flowLps = state.flowSet / 60;
+        const resistiveP = effectiveRva * flowLps * (state.flowWave === 'SQUARE' ? 1.0 : 0.72);
+        pPeak = Number((pPlat + resistiveP).toFixed(1));
+      } else {
+        const overshootP = (state.riseTimeSet <= 0.08 || activeAsynchrony === 'flow_overshoot') ? 4.8 : 0;
+        const delayedSpike = activeAsynchrony === 'delayed_cycling' ? 4.2 : 0;
+        pPeak = Number(Math.max(pPlat + 1, state.peepSet + state.pinspSet + Math.max(overshootP, delayedSpike)).toFixed(1));
+      }
+
+      const pMean = Number((((pPeak - peepTotal) * (tInsp / tCycle)) * 0.65 + peepTotal).toFixed(1));
+
+      let measuredRR = effectiveRR;
+      if (activeAsynchrony === 'ineffective_trigger') {
+        measuredRR = Math.max(8, Math.round(effectiveRR * 0.75));
+      } else if (activeAsynchrony === 'auto_trigger') {
+        measuredRR = effectiveRR + 8;
+      }
+
+      const minuteVentilation = Number(((measuredRR * vtExhaled) / 1000).toFixed(1));
+      const vtL = vtDelivered / 1000;
+      const mp = Number((0.098 * measuredRR * vtL * (pPeak - 0.5 * drivingPressure)).toFixed(1));
+
+      // Gasometria Arterial
+      const deadSpaceHyper = pPlat > 28 ? (pPlat - 28) * 6 : 0;
+      const deadSpaceMl = Math.round(state.ibwKg * 2.2 + 35 + deadSpaceHyper);
+      const alveolarVentL = Math.max(1.2, (measuredRR * Math.max(60, vtExhaled - deadSpaceMl)) / 1000);
+
+      const paco2 = Number(Math.min(115, Math.max(18, (sc.vco2 * 0.863) / alveolarVentL)).toFixed(1));
+      const ph = Number((6.1 + Math.log10(sc.hco3 / (0.03 * paco2))).toFixed(2));
+
+      let dynamicShunt = sc.baseShunt;
+      if (state.scenarioId === 'ards' || state.scenarioId === 'cardiogenic') {
+        const gain = Math.min(0.28, Math.max(-0.08, (state.peepSet - 5) * 0.026));
+        dynamicShunt = Math.max(0.06, sc.baseShunt - gain);
+      }
+      if (state.dopeEvent === 'pneumothorax' || state.dopeEvent === 'selective_tot') {
+        dynamicShunt = Math.min(0.6, dynamicShunt + 0.25);
+      }
+
+      const pAlveolarO2 = (activeFio2 / 100) * (760 - 47) - paco2 / 0.8;
+      const shuntPenalty = 1 - dynamicShunt * 1.35;
+      const pao2 = Math.round(Math.max(32, pAlveolarO2 * Math.max(0.18, shuntPenalty)));
+      const pfRatio = Math.round(pao2 / (activeFio2 / 100));
+
+      const pao2Corr = pao2 * Math.pow(10, 0.48 * (ph - 7.4));
+      const sao2 = Number(Math.min(100, Math.max(45, (100 * Math.pow(pao2Corr, 3)) / (Math.pow(pao2Corr, 3) + 15000))).toFixed(1));
+      const etco2 = Math.max(12, Math.round(paco2 - (deadSpaceMl / Math.max(200, vtExhaled)) * 18));
+
+      // Acoplamento Hemodinâmico
+      let map = sc.baseMAP;
+      let co = sc.baseCO;
+      let hr = sc.baseHR;
+      let ppv = 8;
+
+      const intrathoracicLoad = Math.max(0, pMean - 8) + autoPeep * 0.9;
+      if (sc.lvFailure) {
+        if (state.peepSet >= 8 && state.peepSet <= 13 && pPlat <= 30) {
+          co += 0.9;
+          map += 8;
+          hr -= 10;
+        } else if (state.peepSet > 15 || autoPeep > 5) {
+          co -= 0.8;
+          map -= 12;
+        }
+        ppv = 6;
+      } else {
+        const preloadDrop = intrathoracicLoad * 0.14 * sc.preloadSensitivity;
+        const rvPenalty = pPlat > 30 ? (pPlat - 30) * 0.18 : 0;
+        co = Math.max(1.8, sc.baseCO - preloadDrop - rvPenalty);
+        map = Math.round(Math.max(38, sc.baseMAP - preloadDrop * 9.5 - rvPenalty * 10));
+        hr = Math.round(Math.min(165, sc.baseHR + preloadDrop * 8));
+        ppv = Math.round(Math.min(34, 7 + preloadDrop * 6.5 + (state.scenarioId === 'hypovolemic' ? 7 : 0)));
+      }
+
+      if (state.dopeEvent === 'pneumothorax') {
+        map = Math.max(36, map - 28);
+        co = Math.max(1.6, co - 1.9);
+        hr = Math.min(168, hr + 28);
+        ppv = Math.min(35, ppv + 12);
+      }
+
+      // Avaliação de Alarmes do Ventilador
+      const alarms = [];
+      if (state.dopeEvent === 'pneumothorax') alarms.push({ lvl: 'CRITICAL', msg: 'EMERGÊNCIA: QUEDA DE Cst + CHOQUE (PNEUMOTÓRAX)' });
+      if (pPeak > 38) alarms.push({ lvl: 'CRITICAL', msg: `PRESSÃO DE PICO ALTA (${pPeak} cmH₂O)` });
+      if (pPlat > 30) alarms.push({ lvl: 'CRITICAL', msg: `PRESSÃO DE PLATÔ > 30 (${pPlat} cmH₂O)` });
+      if (sao2 < 90) alarms.push({ lvl: 'CRITICAL', msg: `HIPOXEMIA CRÍTICA (SpO₂ ${sao2}%)` });
+      if (map < 60) alarms.push({ lvl: 'CRITICAL', msg: `HIPOTENSÃO SEVERA (PAM ${map} mmHg)` });
+      if (leakFraction > 0) alarms.push({ lvl: 'CRITICAL', msg: 'VAZAMENTO NO CIRCUITO / CUFF DETECTADO' });
+
+      if (drivingPressure > 14) alarms.push({ lvl: 'WARNING', msg: `DRIVING PRESSURE ELEVADA (${drivingPressure} cmH₂O)` });
+      if (autoPeep >= 3.0) alarms.push({ lvl: 'WARNING', msg: `AUTO-PEEP / APRISIONAMENTO (+${autoPeep} cmH₂O)` });
+      if (activeAsynchrony !== 'none') alarms.push({ lvl: 'WARNING', msg: `ASSINCRONIA: ${ASYNCHRONIES[activeAsynchrony].name.toUpperCase()}` });
+      if (ph < 7.20) alarms.push({ lvl: 'WARNING', msg: `ACIDOSE RESPIRATÓRIA GRAVE (pH ${ph})` });
+
+      const topAlarm = alarms.find((a) => a.lvl === 'CRITICAL') || alarms[0] || null;
+
+      state.physiology = {
+        activeFio2,
+        effectiveCst: Math.round(effectiveCst),
+        effectiveRva: Math.round(effectiveRva),
+        tau: Number(tau.toFixed(2)),
+        tCycle: Number(tCycle.toFixed(2)),
+        tInsp: Number(tInsp.toFixed(2)),
+        tExp: Number(tExp.toFixed(2)),
+        ieRatio: `1:${ieRatioNum.toFixed(1)}`,
+        vtDelivered,
+        vtExhaled,
+        vtMlPerKg,
+        pPeak,
+        pPlat,
+        drivingPressure,
+        peepTotal,
+        autoPeep,
+        pMean,
+        measuredRR,
+        minuteVentilation,
+        mp,
+        activeAsynchrony,
+        asynchronyResolvedByUser,
+        leakFraction,
+        ph,
+        paco2,
+        pao2,
+        hco3: sc.hco3,
+        sao2,
+        pfRatio,
+        etco2,
+        hr,
+        map,
+        co: Number(co.toFixed(1)),
+        ppv,
+        topAlarm
+      };
+    }
+
+    // ====================================================================
+    // 5. ATUALIZAÇÃO DE INTERFACE DO CONSOLE E PAINEL CLÍNICO
+    // ====================================================================
+    function updateRiseSvg() {
+      const r = state.riseTimeSet; // 0.05 a 0.40
+      const pathEl = document.getElementById('rise-svg-path');
+      const subEl = document.getElementById('val-rise-sub');
+      const endX = Math.round(4 + ((r - 0.05) / 0.35) * 20); // 4px (rápida) até 24px (lenta)
+
+      if (r <= 0.08 && state.mode !== 'VCV') {
+        // Desenha espícula de overshoot na rampa muito rápida
+        pathEl.setAttribute('d', `M2 14 L5 1 L9 4 L34 4`);
+        subEl.textContent = 'seg (Overshoot!)';
+        subEl.className = 'text-[9px] text-amber-400 font-bold block';
+      } else {
+        pathEl.setAttribute('d', `M2 14 L${endX} 4 L34 4`);
+        const label = r <= 0.10 ? 'Rápida' : r <= 0.20 ? 'Média' : r <= 0.30 ? 'Suave' : 'Lenta';
+        subEl.textContent = `seg (${label})`;
+        subEl.className = 'text-[9px] text-slate-400 block';
+      }
+    }
+
+    function updateUI() {
+      computePhysiology();
+      const p = state.physiology;
+      const sc = SCENARIOS[state.scenarioId];
+
+      // Barra Superior: Cenário e Alarmes
+      document.getElementById('header-scenario-tag').textContent = sc.name;
+
+      const alarmBanner = document.getElementById('vent-alarm-banner');
+      const alarmDot = document.getElementById('vent-alarm-dot');
+      const alarmText = document.getElementById('vent-alarm-text');
+
+      if (!p.topAlarm) {
+        alarmBanner.className = 'flex-1 min-w-[210px] max-w-md mx-auto px-3 py-1.5 rounded-lg border border-emerald-500/35 bg-emerald-950/30 flex items-center justify-between gap-2 transition';
+        alarmDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0';
+        alarmText.className = 'text-[11px] font-bold tracking-wide uppercase text-emerald-300 truncate';
+        alarmText.textContent = 'SEM ALARMES • VENTILAÇÃO ESTÁVEL';
+      } else if (p.topAlarm.lvl === 'CRITICAL') {
+        alarmBanner.className = 'flex-1 min-w-[210px] max-w-md mx-auto px-3 py-1.5 rounded-lg border flex items-center justify-between gap-2 transition alarm-critical';
+        alarmDot.className = 'w-2.5 h-2.5 rounded-full bg-white shrink-0';
+        alarmText.className = 'text-[11px] font-black tracking-wide uppercase text-white truncate';
+        alarmText.textContent = `⚠ ${p.topAlarm.msg}`;
+      } else {
+        alarmBanner.className = 'flex-1 min-w-[210px] max-w-md mx-auto px-3 py-1.5 rounded-lg border flex items-center justify-between gap-2 transition alarm-warning';
+        alarmDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-100 shrink-0';
+        alarmText.className = 'text-[11px] font-black tracking-wide uppercase text-amber-50 truncate';
+        alarmText.textContent = `▲ ${p.topAlarm.msg}`;
+      }
+
+      // Telemetria Topo
+      document.getElementById('top-hr').textContent = p.hr;
+      document.getElementById('top-map').textContent = p.map;
+      document.getElementById('top-map').className = `font-bold ${p.map < 65 ? 'text-rose-400' : 'text-rose-200'}`;
+      document.getElementById('card-top-map').className = `flex items-center gap-1 rounded px-1 ${p.map < 65 ? 'bg-rose-500/25' : ''}`;
+      document.getElementById('top-spo2').textContent = `${p.sao2}%`;
+      document.getElementById('card-top-spo2').className = `flex items-center gap-1 rounded px-1 ${p.sao2 < 90 ? 'bg-rose-500/25' : ''}`;
+      document.getElementById('top-etco2').textContent = p.etco2;
+      document.getElementById('top-co').textContent = p.co;
+      const ppvEl = document.getElementById('top-ppv');
+      ppvEl.textContent = `(${p.ppv}%)`;
+      ppvEl.className = p.ppv > 13 ? 'text-[10px] text-rose-400 font-bold' : 'text-[10px] text-slate-400';
+
+      // Sub-barra do osciloscópio
+      const modeLabel =
+        state.mode === 'VCV'
+          ? `MODO: VCV • ${state.flowWave === 'SQUARE' ? 'Onda Quadrada' : 'Rampa Desacelerada'}`
+          : state.mode === 'PCV'
+          ? 'MODO: PCV • Pressão Controlada'
+          : 'MODO: PSV • Pressão de Suporte';
+      document.getElementById('screen-mode-desc').textContent = modeLabel;
+      document.getElementById('sub-cycle-info').textContent = `Ti: ${p.tInsp.toFixed(2)}s | Te: ${p.tExp.toFixed(2)}s | I:E ${p.ieRatio}`;
+      document.getElementById('screen-rise-badge').textContent = `Rampa: ${state.riseTimeSet.toFixed(2)}s`;
+      document.getElementById('screen-mp-badge').textContent = `MP: ${p.mp} J/min`;
+
+      // Coluna Numérica Direita do Ventilador
+      const cardClass = (st, accentLeft) => {
+        if (st === 'DANGER') return 'bg-rose-950/40 border-l-4 border-l-rose-500 border border-rose-500/50 text-rose-300 rounded-lg p-2 flex flex-col justify-between';
+        if (st === 'WARN') return 'bg-amber-950/35 border-l-4 border-l-amber-400 border border-amber-500/40 text-amber-300 rounded-lg p-2 flex flex-col justify-between';
+        return `bg-[#05080f] border-l-4 ${accentLeft} border border-slate-800/80 text-emerald-400 rounded-lg p-2 flex flex-col justify-between`;
+      };
+
+      const pplatSt = p.pPlat <= 28 ? 'GOOD' : p.pPlat <= 30 ? 'WARN' : 'DANGER';
+      const dpSt = p.drivingPressure <= 14 ? 'GOOD' : p.drivingPressure <= 16 ? 'WARN' : 'DANGER';
+      const peepSt = p.autoPeep < 2.0 ? 'GOOD' : p.autoPeep <= 4.5 ? 'WARN' : 'DANGER';
+      const vtSt =
+        state.scenarioId === 'ards'
+          ? p.vtMlPerKg <= 6.2 && p.vtMlPerKg >= 4.0 ? 'GOOD' : p.vtMlPerKg <= 7.5 ? 'WARN' : 'DANGER'
+          : p.vtMlPerKg <= 8.0 && p.vtMlPerKg >= 5.5 ? 'GOOD' : 'WARN';
+
+      document.getElementById('kpi-ppico').textContent = p.pPeak.toFixed(1);
+      document.getElementById('kpi-pplat').textContent = p.pPlat.toFixed(1);
+      document.getElementById('card-kpi-pplat').className = cardClass(pplatSt, 'border-l-yellow-400');
+
+      document.getElementById('kpi-dp').textContent = p.drivingPressure.toFixed(1);
+      document.getElementById('card-kpi-dp').className = cardClass(dpSt, 'border-l-emerald-400');
+
+      document.getElementById('kpi-peep').textContent = p.peepTotal.toFixed(1);
+      document.getElementById('kpi-autopeep').textContent = `(+${p.autoPeep.toFixed(1)})`;
+      document.getElementById('kpi-pmean').textContent = p.pMean.toFixed(1);
+      document.getElementById('card-kpi-peep').className = cardClass(peepSt, 'border-l-amber-400');
+
+      document.getElementById('kpi-vt').textContent = p.vtExhaled;
+      document.getElementById('kpi-vt-sub').textContent = `${p.vtMlPerKg} mL/kg (${state.ibwKg}kg)`;
+      document.getElementById('card-kpi-vt').className =
+        vtSt === 'DANGER'
+          ? 'bg-rose-950/40 border-l-4 border-l-rose-500 border border-rose-500/50 text-rose-300 rounded-lg p-2 flex flex-col justify-between'
+          : vtSt === 'WARN'
+          ? 'bg-amber-950/35 border-l-4 border-l-amber-400 border border-amber-500/40 text-amber-300 rounded-lg p-2 flex flex-col justify-between'
+          : 'bg-[#05080f] border-l-4 border-l-sky-400 border border-slate-800/80 text-sky-400 rounded-lg p-2 flex flex-col justify-between';
+
+      document.getElementById('kpi-ve').textContent = p.minuteVentilation.toFixed(1);
+      document.getElementById('kpi-rr-tot').textContent = p.measuredRR;
+      document.getElementById('mon-cst').textContent = p.effectiveCst;
+      document.getElementById('mon-rva').textContent = p.effectiveRva;
+      document.getElementById('kpi-ie').textContent = p.ieRatio;
+      document.getElementById('mon-tau').textContent = `τ: ${p.tau}s`;
+
+      // Modos na Barra Superior
+      document.querySelectorAll('.btn-mode').forEach((b) => {
+        const m = b.getAttribute('data-mode');
+        b.className = `btn-mode px-2.5 py-1 rounded-md text-xs font-black tracking-wide transition ${
+          m === state.mode ? 'bg-sky-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'
+        }`;
+      });
+
+      // Visibilidade dos Tiles da Barra Inferior
+      document.getElementById('box-vt').classList.toggle('hidden', state.mode !== 'VCV');
+      document.getElementById('box-pinsp').classList.toggle('hidden', state.mode === 'VCV');
+      document.getElementById('label-pinsp').textContent = state.mode === 'PCV' ? 'ΔP Insp' : 'P Suporte';
+
+      document.getElementById('box-flow').classList.toggle('hidden', state.mode !== 'VCV');
+      document.getElementById('box-tinsp').classList.toggle('hidden', state.mode !== 'PCV');
+      document.getElementById('box-esens').classList.toggle('hidden', state.mode !== 'PSV');
+
+      document.getElementById('btn-toggle-wave').textContent = state.flowWave === 'SQUARE' ? '⊓ Quad' : '◺ Desac';
+      document.getElementById('input-rr').disabled = state.mode === 'PSV';
+      document.getElementById('label-rr').textContent = state.mode === 'PSV' ? 'FR Espont.' : 'Freq (f)';
+      document.getElementById('val-rr-sub').textContent = state.mode === 'PSV' ? 'paciente' : 'mandatória';
+
+      // Valores dos Tiles Inferiores
+      document.getElementById('val-vt').textContent = state.vtSet;
+      document.getElementById('val-vt-mlkg').textContent = `${(state.vtSet / state.ibwKg).toFixed(1)}/kg`;
+      document.getElementById('val-pinsp').textContent = `+${state.pinspSet}`;
+      document.getElementById('val-peep').textContent = state.peepSet;
+      document.getElementById('val-rr').textContent = p.measuredRR;
+      document.getElementById('val-flow').textContent = state.flowSet;
+      document.getElementById('val-tinsp').textContent = state.tinspSet.toFixed(2);
+      document.getElementById('val-esens').textContent = `${state.esensSet}%`;
+      document.getElementById('val-rise').textContent = state.riseTimeSet.toFixed(2);
+      document.getElementById('val-trigger').textContent = state.triggerSet.toFixed(1);
+      document.getElementById('val-fio2').textContent = `${p.activeFio2}%`;
+      document.getElementById('val-pf-mini').textContent = `P/F ${p.pfRatio}`;
+
+      // Sincroniza sliders
+      document.getElementById('input-vt').value = state.vtSet;
+      document.getElementById('input-pinsp').value = state.pinspSet;
+      document.getElementById('input-peep').value = state.peepSet;
+      document.getElementById('input-rr').value = state.rrSet;
+      document.getElementById('input-flow').value = state.flowSet;
+      document.getElementById('input-tinsp').value = state.tinspSet;
+      document.getElementById('input-esens').value = state.esensSet;
+      document.getElementById('input-rise').value = state.riseTimeSet;
+      document.getElementById('input-trigger').value = state.triggerSet;
+      document.getElementById('input-fio2').value = state.fio2Set;
+      updateRiseSvg();
+
+      // Indicadores nas Abas do Painel Clínico
+      document.getElementById('dot-tab-async').classList.toggle('hidden', p.activeAsynchrony === 'none');
+      document.getElementById('dot-tab-dope').classList.toggle('hidden', state.dopeEvent === 'none');
+
+      // Aba 1: Cenários
+      const scContainer = document.getElementById('scenario-buttons');
+      scContainer.innerHTML = '';
+      Object.values(SCENARIOS).forEach((item) => {
+        const active = item.id === state.scenarioId;
+        const btn = document.createElement('button');
+        btn.className = `text-left px-3 py-2 rounded-xl border transition flex items-center justify-between ${
+          active ? 'bg-sky-600/20 border-sky-500 text-white' : 'bg-[#06090f] border-slate-800 text-slate-300 hover:bg-slate-800/70'
+        }`;
+        btn.innerHTML = `
+          <div>
+            <div class="text-xs font-bold">${item.name}</div>
+            <div class="text-[10px] text-slate-400">${item.subtitle}</div>
+          </div>
+          <span class="text-xs ${active ? 'text-sky-400 font-bold' : 'text-slate-600'}">›</span>
+        `;
+        btn.onclick = () => selectScenario(item.id);
+        scContainer.appendChild(btn);
+      });
+
+      document.getElementById('clinical-brief').textContent = sc.clinicalBrief;
+      document.getElementById('mech-cst').textContent = `Cst: ${p.effectiveCst} mL/cmH₂O`;
+      document.getElementById('mech-rva').textContent = `Rva: ${p.effectiveRva} cmH₂O/L/s`;
+      document.getElementById('mech-tau').textContent = `τ: ${p.tau}s`;
+
+      const caseAsyncSummary = document.getElementById('case-async-summary');
+      if (p.activeAsynchrony !== 'none') {
+        caseAsyncSummary.className = 'bg-amber-950/30 border border-amber-500/40 rounded-xl p-2.5 text-[11px] text-amber-200 cursor-pointer';
+        caseAsyncSummary.innerHTML = `<strong class="text-amber-300 block">⚠ Assincronia Detectada: ${ASYNCHRONIES[p.activeAsynchrony].name}</strong><span>Clique aqui para abrir o guia de conduta →</span>`;
+        caseAsyncSummary.onclick = () => switchRightTab('ASYNC');
+      } else {
+        caseAsyncSummary.className = 'bg-emerald-950/20 border border-emerald-500/30 rounded-xl p-2.5 text-[11px] text-emerald-300';
+        caseAsyncSummary.textContent = '✓ Paciente sincronizado com o ventilador.';
+        caseAsyncSummary.onclick = null;
+      }
+
+      // Aba 2: Assincronias
+      const badgeResolved = document.getElementById('badge-async-resolved');
+      const feedbackBox = document.getElementById('async-feedback-box');
+      if (p.asynchronyResolvedByUser) {
+        badgeResolved.classList.remove('hidden');
+        feedbackBox.className = 'bg-emerald-950/40 border border-emerald-500/40 rounded-xl p-2.5 text-[11px] text-emerald-200';
+        feedbackBox.innerHTML = `<div class="font-bold text-emerald-300 mb-0.5">✓ Assincronia Resolvida!</div>Seus ajustes corrigiram <strong>${ASYNCHRONIES[state.forcedAsynchrony].name}</strong> e normalizaram o traçado.`;
+      } else if (p.activeAsynchrony !== 'none') {
+        badgeResolved.classList.add('hidden');
+        feedbackBox.className = 'bg-amber-950/30 border border-amber-500/40 rounded-xl p-2.5 text-[11px] text-amber-200';
+        feedbackBox.innerHTML = `<div class="font-bold text-amber-300">Ativa no Osciloscópio: ${ASYNCHRONIES[p.activeAsynchrony].name}</div>`;
+      } else {
+        badgeResolved.classList.add('hidden');
+        feedbackBox.className = 'text-[11px] text-slate-400';
+        feedbackBox.textContent = 'Escolha uma assincronia acima para simular a deformação nas curvas e praticar a correção.';
+      }
+
+      const targetAsyncKey = p.activeAsynchrony !== 'none' ? p.activeAsynchrony : state.forcedAsynchrony;
+      const asyncInfo = ASYNCHRONIES[targetAsyncKey];
+      document.getElementById('guide-async-name').textContent = asyncInfo.name;
+      document.getElementById('guide-async-phase').textContent = `Fase do Ciclo: ${asyncInfo.phase}`;
+      document.getElementById('guide-async-clue').textContent = asyncInfo.waveformClue;
+      document.getElementById('guide-async-patho').textContent = asyncInfo.pathophysiology;
+      document.getElementById('guide-async-fix').textContent = asyncInfo.howToFix;
+
+      // Aba 3: Gasometria & Hemodinâmica
+      document.getElementById('abg-ph').textContent = p.ph.toFixed(2);
+      document.getElementById('abg-ph-desc').textContent = p.ph < 7.35 ? 'Acidemia' : p.ph > 7.45 ? 'Alcalemia' : 'Normal (7,35–7,45)';
+      document.getElementById('card-abg-ph').className = `p-2.5 rounded-xl border ${
+        p.ph < 7.25 || p.ph > 7.48 ? 'bg-rose-950/30 border-rose-500/50 text-rose-300' : 'bg-[#06090f] border-slate-800 text-emerald-300'
+      }`;
+      document.getElementById('abg-paco2').textContent = `${p.paco2} mmHg`;
+      document.getElementById('abg-etco2').textContent = `EtCO₂: ${p.etco2} mmHg`;
+      document.getElementById('abg-pao2').textContent = `${p.pao2} (${p.sao2}%)`;
+      document.getElementById('abg-pf').textContent = `${p.pfRatio} (${p.hco3})`;
+      document.getElementById('abg-pf-desc').textContent = p.pfRatio < 100 ? 'SDRA Grave' : p.pfRatio < 200 ? 'SDRA Moderada' : 'Oxigenação OK';
+
+      document.getElementById('hemo-hr').textContent = p.hr;
+      document.getElementById('hemo-map').textContent = p.map;
+      document.getElementById('hemo-co').textContent = p.co;
+      document.getElementById('hemo-ppv').textContent = `${p.ppv}%`;
+
+      const hemoExp = document.getElementById('hemo-explanation');
+      if (sc.lvFailure) {
+        hemoExp.innerHTML = `<strong>Falência de VE (EAP):</strong> PEEP moderada (8–12 cmH₂O) reduz a pós-carga transmural do VE e recruta alvéolos congestos, <strong>elevando o Débito Cardíaco</strong> (${p.co} L/min) e a PAM (${p.map} mmHg).`;
+      } else if (p.ppv > 13) {
+        hemoExp.innerHTML = `<strong>Fluido-Responsivo (ΔPP = ${p.ppv}%):</strong> A pressão intratorácica (Pméd ${p.pMean} cmH₂O / Auto-PEEP +${p.autoPeep}) comprime a VCI e reduz o retorno venoso, derrubando a PAM para ${p.map} mmHg.`;
+      } else {
+        hemoExp.innerHTML = `Retorno venoso e pós-carga biventricular equilibrados. ΔPP em ${p.ppv}% (&lt; 13%) e PAM estável em ${p.map} mmHg.`;
+      }
+
+      // Aba 4: DOPE
+      const dopeList = document.getElementById('dope-buttons-list');
+      dopeList.innerHTML = '';
+      DOPE_EVENTS.forEach((ev) => {
+        const active = state.dopeEvent === ev.id;
+        const btn = document.createElement('button');
+        btn.className = `text-left p-2.5 rounded-xl border transition ${
+          active ? 'bg-rose-600/20 border-rose-500 text-white' : 'bg-[#06090f] border-slate-800 text-slate-300 hover:bg-slate-800'
+        }`;
+        btn.innerHTML = `<div class="text-xs font-bold">${ev.title}</div><div class="text-[10px] text-slate-400 mt-0.5">${ev.desc}</div>`;
+        btn.onclick = () => {
+          state.dopeEvent = ev.id;
+          updateUI();
+        };
+        dopeList.appendChild(btn);
+      });
+
+      // Aba 5: Metas Protetoras
+      document.getElementById('target-scenario-title').textContent = `Alvos para ${sc.name}:`;
+      document.getElementById('target-scenario-desc').textContent = sc.protectiveTargets;
+
+      const checks = [
+        { label: 'Pplatô ≤ 30 cmH₂O', ok: p.pPlat <= 30, val: `${p.pPlat} cmH₂O` },
+        { label: 'Driving Pressure ≤ 14 cmH₂O', ok: p.drivingPressure <= 14, val: `${p.drivingPressure} cmH₂O` },
+        { label: state.scenarioId === 'ards' ? 'VT 4–6 mL/kg' : 'VT 6–8 mL/kg', ok: vtSt === 'GOOD', val: `${p.vtMlPerKg} mL/kg` },
+        { label: 'Auto-PEEP < 2,0 cmH₂O', ok: p.autoPeep < 2.0, val: `+${p.autoPeep} cmH₂O` },
+        { label: 'Sincronia Paciente-Ventilador', ok: p.activeAsynchrony === 'none', val: p.activeAsynchrony === 'none' ? 'Acoplado' : 'Assincrônico' },
+        { label: 'pH ≥ 7,20 e SpO₂ ≥ 90%', ok: p.ph >= 7.2 && p.sao2 >= 90, val: `pH ${p.ph} | ${p.sao2}%` }
+      ];
+
+      const checkContainer = document.getElementById('checklist-items');
+      checkContainer.innerHTML = '';
+      checks.forEach((c) => {
+        checkContainer.innerHTML += `
+          <div class="flex items-center justify-between p-2 rounded-xl border ${
+            c.ok ? 'bg-emerald-950/25 border-emerald-500/30 text-emerald-200' : 'bg-rose-950/30 border-rose-500/40 text-rose-200'
+          }">
+            <span class="text-[11px] font-medium">${c.ok ? '✓' : '✕'} ${c.label}</span>
+            <span class="font-mono-num text-[11px] font-bold">${c.val}</span>
+          </div>
+        `;
+      });
+    }
+
+    function selectScenario(id) {
+      state.scenarioId = id;
+      state.dopeEvent = 'none';
+      document.getElementById('screen-hold-overlay').classList.add('hidden');
+
+      if (id === 'normal') {
+        state.mode = 'VCV'; state.vtSet = 460; state.peepSet = 5; state.rrSet = 14; state.flowSet = 50; state.fio2Set = 35; state.riseTimeSet = 0.15; state.forcedAsynchrony = 'none';
+      } else if (id === 'ards') {
+        state.mode = 'VCV'; state.vtSet = 520; state.peepSet = 6; state.rrSet = 16; state.flowSet = 50; state.fio2Set = 60; state.riseTimeSet = 0.15; state.forcedAsynchrony = 'none';
+      } else if (id === 'copd') {
+        state.mode = 'VCV'; state.vtSet = 480; state.peepSet = 5; state.rrSet = 20; state.flowSet = 45; state.fio2Set = 35; state.riseTimeSet = 0.15; state.forcedAsynchrony = 'ineffective_trigger';
+      } else if (id === 'asthma') {
+        state.mode = 'VCV'; state.vtSet = 500; state.peepSet = 5; state.rrSet = 18; state.flowSet = 45; state.fio2Set = 50; state.riseTimeSet = 0.15; state.forcedAsynchrony = 'none';
+      } else if (id === 'hypovolemic') {
+        state.mode = 'VCV'; state.vtSet = 450; state.peepSet = 12; state.rrSet = 16; state.flowSet = 55; state.fio2Set = 40; state.riseTimeSet = 0.15; state.forcedAsynchrony = 'none';
+      } else if (id === 'cardiogenic') {
+        state.mode = 'PCV'; state.pinspSet = 14; state.tinspSet = 1.0; state.peepSet = 4; state.rrSet = 18; state.fio2Set = 60; state.riseTimeSet = 0.15; state.forcedAsynchrony = 'none';
+      }
+
+      document.getElementById('select-asynchrony').value = state.forcedAsynchrony;
+      updateUI();
+    }
+
+    function switchRightTab(tabId) {
+      state.activeRightTab = tabId;
+      ['CASE', 'ASYNC', 'ABG', 'DOPE', 'GUIDE'].forEach((id) => {
+        document.getElementById(`tab-content-${id}`).classList.toggle('hidden', id !== tabId);
+      });
+      document.querySelectorAll('.btn-right-tab').forEach((b) => {
+        const t = b.getAttribute('data-tab');
+        b.className = `btn-right-tab py-1.5 rounded-lg text-[10px] font-bold transition relative ${
+          t === tabId ? 'bg-sky-600 text-white' : 'text-slate-400 hover:bg-slate-800'
+        }`;
+      });
+    }
+
+    // ====================================================================
+    // 6. EQUAÇÃO DO MOVIMENTO POR INSTANTE (COM RAMPA / RISE TIME REAL)
+    // ====================================================================
+    function sampleBreathCycle(timeSec) {
+      const p = state.physiology;
+      if (state.activeHold === 'INSP_HOLD') {
+        return { p: p.pPlat, f: 0, v: p.vtDelivered, phase: 'HOLD' };
+      }
+      if (state.activeHold === 'EXP_HOLD') {
+        return { p: p.peepTotal, f: 0, v: 0, phase: 'HOLD' };
+      }
+
+      const effectivePeriod = p.activeAsynchrony === 'auto_trigger' ? p.tCycle * 0.68 : p.tCycle;
+      const tInCycle = timeSec % effectivePeriod;
+      const cycleIndex = Math.floor(timeSec / effectivePeriod);
+
+      if (tInCycle <= p.tInsp) {
+        const progress = tInCycle / p.tInsp;
+        let paw = state.peepSet;
+        let flow = 0;
+        let vol = 0;
+
+        const triggerDip =
+          tInCycle < 0.08 && p.activeAsynchrony !== 'auto_trigger' && p.activeAsynchrony !== 'reverse_trigger'
+            ? -Math.sin((tInCycle / 0.08) * Math.PI) * 1.6
+            : 0;
+
+        if (state.mode === 'VCV') {
+          // Abertura de válvula influenciada pela Rampa mesmo em VCV
+          const valveRamp = Math.min(1, tInCycle / Math.max(0.03, state.riseTimeSet * 0.45));
+          if (state.flowWave === 'SQUARE') {
+            flow = state.flowSet * valveRamp;
+            vol = p.vtDelivered * progress;
+          } else {
+            flow = state.flowSet * (1.35 - 0.9 * progress) * valveRamp;
+            vol = p.vtDelivered * (1 - Math.pow(1 - progress, 1.6));
+          }
+          const resistiveP = (p.pPeak - p.pPlat) * valveRamp;
+          paw = p.peepTotal + resistiveP + (p.pPlat - p.peepTotal) * progress + triggerDip;
+
+          if (p.activeAsynchrony === 'flow_starvation' && progress > 0.14 && progress < 0.88) {
+            const scoop = Math.sin(((progress - 0.14) / 0.74) * Math.PI) * 8.5;
+            paw = Math.max(state.peepSet - 2, paw - scoop);
+          }
+        } else {
+          // PCV / PSV: Rampa (Rise Time) controla velocidade de pressurização e overshoot
+          const riseTime = Math.max(0.04, state.riseTimeSet);
+          const riseProg = Math.min(1, tInCycle / riseTime);
+          const smoothRise = 1 - Math.pow(1 - riseProg, 1.8);
+
+          // Overshoot inicial quando Rampa <= 0.08 s ou assincronia flow_overshoot ativa
+          const hasOvershoot = state.riseTimeSet <= 0.08 || p.activeAsynchrony === 'flow_overshoot';
+          const overshoot =
+            hasOvershoot && tInCycle > 0.02 && tInCycle < 0.18
+              ? Math.sin(((tInCycle - 0.02) / 0.16) * Math.PI) * 5.4
+              : 0;
+
+          paw = state.peepSet + state.pinspSet * smoothRise + overshoot + triggerDip;
+
+          // Fome de fluxo em PCV/PSV se rampa muito lenta ou assincronia ativa
+          if (p.activeAsynchrony === 'flow_starvation' && progress > 0.15 && progress < 0.85) {
+            const scoop = Math.sin(((progress - 0.15) / 0.7) * Math.PI) * 5.2;
+            paw = Math.max(state.peepSet, paw - scoop);
+          }
+
+          const riseFlowScale = Math.max(0.65, 1.08 - state.riseTimeSet * 0.9);
+          const peakInspFlow = Math.min(110, ((state.pinspSet + 4) / Math.max(4, p.effectiveRva)) * 60 * riseFlowScale);
+          const decay = Math.exp(-Math.max(0, tInCycle - riseTime * 0.35) / Math.max(0.18, p.tau * 0.85));
+          const rawFlow = peakInspFlow * Math.min(1, tInCycle / Math.max(0.04, riseTime * 0.7)) * decay;
+          flow = state.mode === 'PSV' ? Math.max((peakInspFlow * state.esensSet) / 100, rawFlow) : rawFlow;
+          vol = p.vtDelivered * (1 - Math.exp(-(progress * 3.1)));
+        }
+
+        if (p.activeAsynchrony === 'delayed_cycling' && progress > 0.75) {
+          paw += Math.sin(((progress - 0.75) / 0.25) * Math.PI) * 5.2;
+          flow = Math.max(2, flow * 0.45);
+        }
+
+        if (p.activeAsynchrony === 'reverse_trigger' && progress > 0.55) {
+          const reflexDip = Math.sin(((progress - 0.55) / 0.45) * Math.PI) * 5.5;
+          paw -= reflexDip;
+          flow += reflexDip * 3.2;
+        }
+
+        if (state.dopeEvent === 'secretion_plug') {
+          flow += Math.sin(timeSec * 55) * 4.5;
+          paw += Math.sin(timeSec * 55) * 1.4;
+        }
+
+        return { p: paw, f: flow, v: vol, phase: 'INSP' };
+      } else {
+        const tInExp = tInCycle - p.tInsp;
+        const expProg = tInExp / p.tExp;
+
+        if (p.activeAsynchrony === 'double_trigger' && cycleIndex % 2 === 0 && tInExp < p.tInsp * 0.85) {
+          const sProg = tInExp / (p.tInsp * 0.85);
+          const paw2 = p.pPlat + (p.pPeak - p.pPlat) + sProg * 9.5;
+          const f2 = state.mode === 'VCV' ? state.flowSet * 0.9 : 42 * (1 - sProg * 0.6);
+          const v2 = (p.vtDelivered / 1.65) * (1 + 0.65 * sProg);
+          return { p: paw2, f: f2, v: v2, phase: 'INSP' };
+        }
+
+        const peakExpFlow = -Math.min(105, Math.max(32, ((p.pPlat - state.peepSet) / Math.max(4, p.effectiveRva)) * 58));
+        const expDecay = Math.exp(-tInExp / Math.max(0.18, p.tau * 1.05));
+
+        let flow = peakExpFlow * expDecay;
+        if (p.autoPeep > 1.5) {
+          flow = Math.min(-p.autoPeep * 2.2, flow);
+        }
+
+        let paw = state.peepSet + (p.pPlat - state.peepSet) * Math.exp(-tInExp / 0.08);
+        const residualFloor = p.leakFraction > 0 ? p.vtDelivered * p.leakFraction : 0;
+        let vol = residualFloor + (p.vtDelivered - residualFloor) * expDecay;
+
+        if (p.activeAsynchrony === 'premature_cycling' && tInExp < 0.28) {
+          const pull = Math.sin((tInExp / 0.28) * Math.PI);
+          flow = flow * (1 - 0.78 * pull) + 12 * pull;
+          paw -= 2.8 * pull;
+        }
+
+        if (p.activeAsynchrony === 'ineffective_trigger' && expProg > 0.42 && expProg < 0.72) {
+          const wasted = Math.sin(((expProg - 0.42) / 0.3) * Math.PI);
+          paw -= 3.2 * wasted;
+          flow += 24 * wasted;
+        }
+
+        if (state.dopeEvent === 'secretion_plug') {
+          flow += Math.sin(timeSec * 60) * 5.2;
+        }
+
+        return { p: paw, f: flow, v: vol, phase: 'EXP' };
+      }
+    }
+
+    // ====================================================================
+    // 7. INICIALIZAÇÃO DE EVENTOS E OSCILOSCÓPIO EM ALTA DEFINIÇÃO (HiDPI)
+    // ====================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      // Popula Select de Assincronias
+      const asyncSelect = document.getElementById('select-asynchrony');
+      Object.values(ASYNCHRONIES).forEach((a) => {
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = a.name;
+        asyncSelect.appendChild(opt);
+      });
+
+      asyncSelect.addEventListener('change', (e) => {
+        state.forcedAsynchrony = e.target.value;
+        // Se usuário selecionar Overshoot estando em VCV, muda para PCV e rampa rápida para demonstração imediata
+        if (state.forcedAsynchrony === 'flow_overshoot') {
+          if (state.mode === 'VCV') state.mode = 'PCV';
+          state.riseTimeSet = 0.05;
+        }
+        updateUI();
+      });
+
+      document.getElementById('select-ibw').addEventListener('change', (e) => {
+        state.ibwKg = Number(e.target.value);
+        updateUI();
+      });
+
+      // Botões de Modo
+      document.querySelectorAll('.btn-mode').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.mode = b.getAttribute('data-mode');
+          updateUI();
+        });
+      });
+
+      // Toggle Onda de Fluxo (VCV)
+      document.getElementById('btn-toggle-wave').addEventListener('click', () => {
+        state.flowWave = state.flowWave === 'SQUARE' ? 'DECELERATING' : 'SQUARE';
+        updateUI();
+      });
+
+      // Toggle Layout Gráfico (Curvas / Misto / Alças)
+      document.querySelectorAll('.btn-layout').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.viewLayout = b.getAttribute('data-layout');
+          document.querySelectorAll('.btn-layout').forEach((btn) => {
+            btn.className = `btn-layout py-1.5 px-2 rounded-lg text-[10px] font-bold transition ${
+              btn.getAttribute('data-layout') === state.viewLayout
+                ? 'bg-sky-600 text-white'
+                : 'text-slate-400 hover:bg-slate-800'
+            }`;
+          });
+        });
+      });
+
+      // Abas do Painel Clínico
+      document.querySelectorAll('.btn-right-tab').forEach((b) => {
+        b.addEventListener('click', () => switchRightTab(b.getAttribute('data-tab')));
+      });
+
+      // Botão Ocultar/Mostrar Painel Clínico (Modo Tela Cheia do Ventilador)
+      document.getElementById('btn-toggle-drawer').addEventListener('click', () => {
+        state.drawerOpen = !state.drawerOpen;
+        document.getElementById('clinical-drawer').classList.toggle('hidden', !state.drawerOpen);
+        document.getElementById('toggle-drawer-label').textContent = state.drawerOpen ? 'Ocultar Prontuário' : 'Abrir Prontuário';
+        setTimeout(resizeCanvas, 20);
+      });
+
+      // Alarme Sonoro Opcional
+      document.getElementById('btn-audio-alarm').addEventListener('click', (e) => {
+        state.audioAlarmEnabled = !state.audioAlarmEnabled;
+        e.currentTarget.textContent = state.audioAlarmEnabled ? '🔊 Som ON' : '🔇 Mudo';
+      });
+
+      // Botão O2 100% (Hiperoxigenação temporária)
+      document.getElementById('btn-o2-boost').addEventListener('click', () => {
+        state.o2BoostActive = !state.o2BoostActive;
+        const btn = document.getElementById('btn-o2-boost');
+        const sub = document.getElementById('o2-boost-sub');
+        if (state.o2BoostActive) {
+          btn.className = 'flex-1 sm:flex-none bg-sky-500 text-slate-950 border border-sky-300 rounded-xl px-2 py-2.5 flex flex-col items-center justify-center gap-0.5 transition shadow-lg shadow-sky-500/25';
+          sub.textContent = 'ATIVO (100%)';
+          sub.className = 'text-[9px] text-slate-900 font-black font-mono-num';
+          clearTimeout(state.o2BoostTimer);
+          state.o2BoostTimer = setTimeout(() => {
+            state.o2BoostActive = false;
+            btn.className = 'flex-1 sm:flex-none bg-[#101827] hover:bg-sky-950/70 border border-sky-500/40 text-sky-200 rounded-xl px-2 py-2.5 flex flex-col items-center justify-center gap-0.5 transition active:scale-95';
+            sub.textContent = 'Hiperoxig.';
+            sub.className = 'text-[9px] text-sky-300/75 font-mono-num';
+            updateUI();
+          }, 120000);
+        } else {
+          clearTimeout(state.o2BoostTimer);
+          btn.className = 'flex-1 sm:flex-none bg-[#101827] hover:bg-sky-950/70 border border-sky-500/40 text-sky-200 rounded-xl px-2 py-2.5 flex flex-col items-center justify-center gap-0.5 transition active:scale-95';
+          sub.textContent = 'Hiperoxig.';
+          sub.className = 'text-[9px] text-sky-300/75 font-mono-num';
+        }
+        updateUI();
+      });
+
+      // Sliders dos Parâmetros
+      const bindSlider = (id, key) => {
+        document.getElementById(id).addEventListener('input', (e) => {
+          state[key] = Number(e.target.value);
+          updateUI();
+        });
+      };
+      bindSlider('input-vt', 'vtSet');
+      bindSlider('input-pinsp', 'pinspSet');
+      bindSlider('input-peep', 'peepSet');
+      bindSlider('input-rr', 'rrSet');
+      bindSlider('input-flow', 'flowSet');
+      bindSlider('input-tinsp', 'tinspSet');
+      bindSlider('input-esens', 'esensSet');
+      bindSlider('input-rise', 'riseTimeSet');
+      bindSlider('input-trigger', 'triggerSet');
+      bindSlider('input-fio2', 'fio2Set');
+
+      // Botões − / + de Ajuste Fino
+      document.querySelectorAll('.btn-step').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-target');
+          const step = Number(btn.getAttribute('data-step'));
+          if (target === 'rrSet' && state.mode === 'PSV') return;
+          const b = PARAM_BOUNDS[target];
+          const next = Math.min(b.max, Math.max(b.min, state[target] + step));
+          state[target] = Number(next.toFixed(b.decimals));
+          updateUI();
+        });
+      });
+
+      // Congelar Curvas
+      document.getElementById('btn-freeze').addEventListener('click', () => {
+        state.isFrozen = !state.isFrozen;
+        const btn = document.getElementById('btn-freeze');
+        const title = document.getElementById('freeze-title');
+        title.textContent = state.isFrozen ? '▶ Retomar' : '❄ Congelar';
+        btn.className = state.isFrozen
+          ? 'flex-1 sm:flex-none bg-amber-400 text-slate-950 border border-amber-300 rounded-xl px-2 py-2.5 flex flex-col items-center justify-center gap-0.5 transition shadow-lg'
+          : 'flex-1 sm:flex-none bg-[#101827] hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-xl px-2 py-2.5 flex flex-col items-center justify-center gap-0.5 transition active:scale-95';
+      });
+
+      // Manobras de Pausa Inspiratória e Expiratória com Overlay na Tela
+      const showHoldOverlay = (title, items) => {
+        const overlay = document.getElementById('screen-hold-overlay');
+        document.getElementById('overlay-hold-title').textContent = title;
+        const grid = document.getElementById('overlay-hold-grid');
+        grid.innerHTML = items
+          .map(
+            (it) => `
+          <div class="bg-slate-900 border border-slate-800 rounded-lg p-1.5 text-center">
+            <div class="text-[9px] text-slate-400 uppercase">${it.k}</div>
+            <div class="text-sm font-black ${it.c}">${it.v}</div>
+          </div>`
+          )
+          .join('');
+        overlay.classList.remove('hidden');
+      };
+
+      document.getElementById('btn-close-hold-overlay').addEventListener('click', () => {
+        document.getElementById('screen-hold-overlay').classList.add('hidden');
+      });
+
+      document.getElementById('btn-insp-hold').addEventListener('click', () => {
+        clearTimeout(state.holdTimer);
+        state.activeHold = 'INSP_HOLD';
+        const p = state.physiology;
+        showHoldOverlay('⏸ PAUSA INSPIRATÓRIA (FLUXO = 0)', [
+          { k: 'Ppico', v: `${p.pPeak} cmH₂O`, c: 'text-yellow-400' },
+          { k: 'Pplatô', v: `${p.pPlat} cmH₂O`, c: p.pPlat > 30 ? 'text-rose-400' : 'text-emerald-400' },
+          { k: 'Driving P', v: `${p.drivingPressure} cmH₂O`, c: p.drivingPressure > 14 ? 'text-rose-400' : 'text-emerald-400' },
+          { k: 'Cst', v: `${p.effectiveCst} mL/cm`, c: 'text-sky-300' },
+          { k: 'Rva', v: `${p.effectiveRva} cm/L/s`, c: 'text-amber-300' },
+          { k: 'Grad. P-Pl', v: `${(p.pPeak - p.pPlat).toFixed(1)}`, c: 'text-slate-200' }
+        ]);
+        state.holdTimer = setTimeout(() => { state.activeHold = 'NONE'; }, 3000);
+      });
+
+      document.getElementById('btn-exp-hold').addEventListener('click', () => {
+        clearTimeout(state.holdTimer);
+        state.activeHold = 'EXP_HOLD';
+        const p = state.physiology;
+        showHoldOverlay('⏸ PAUSA EXPIRATÓRIA (OCLUSÃO)', [
+          { k: 'PEEP Extr.', v: `${state.peepSet} cmH₂O`, c: 'text-amber-300' },
+          { k: 'PEEP Total', v: `${p.peepTotal} cmH₂O`, c: 'text-sky-300' },
+          { k: 'Auto-PEEP', v: `+${p.autoPeep} cmH₂O`, c: p.autoPeep >= 2 ? 'text-rose-400' : 'text-emerald-400' }
+        ]);
+        state.holdTimer = setTimeout(() => { state.activeHold = 'NONE'; }, 3200);
+      });
+
+      // Inicializa UI
+      updateUI();
+
+      // ==================================================================
+      // 8. RENDERIZAÇÃO OSCILOGRÁFICA RESPONSIVA (VARREDURA DE VENTILADOR)
+      // ==================================================================
+      const canvasContainer = document.getElementById('canvas-container');
+      const canvas = document.getElementById('vent-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let cssW = 720;
+      let cssH = 385;
+      let resizeRafId = null;
+
+      function resizeCanvas() {
+        const rect = canvasContainer.getBoundingClientRect();
+        if (rect.width < 50 || rect.height < 50) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const nextW = Math.round(rect.width * dpr);
+        const nextH = Math.round(rect.height * dpr);
+        cssW = rect.width;
+        cssH = rect.height;
+        if (canvas.width !== nextW || canvas.height !== nextH) {
+          canvas.width = nextW;
+          canvas.height = nextH;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function scheduleResizeCanvas() {
+        if (resizeRafId !== null) return;
+        resizeRafId = requestAnimationFrame(() => {
+          resizeRafId = null;
+          resizeCanvas();
+        });
+      }
+
+      resizeCanvas();
+      window.addEventListener('resize', scheduleResizeCanvas);
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => {
+          scheduleResizeCanvas();
+        }).observe(canvasContainer);
+      }
+
+      // Buffer circular de varredura (como ventilador real) + histórico linear para Loops
+      const SWEEP_LEN = 480; // ~8 segundos de janela
+      const ERASE_GAP = 14;
+      const sweepBuf = new Array(SWEEP_LEN).fill(null);
+      let sweepIdx = 0;
+      const recentLoopBuf = [];
+      let simTime = 0;
+
+      function drawScalars(areaX, areaY, areaW, areaH) {
+        const yAxisW = 36;
+        const plotX = areaX + yAxisW;
+        const plotW = areaW - yAxisW - 6;
+        const trackGap = 8;
+        const trackH = (areaH - trackGap * 2) / 3;
+
+        const tracks = [
+          {
+            title: 'Paw',
+            unit: 'cmH₂O',
+            color: '#facc15',
+            fill: 'rgba(250, 204, 21, 0.11)',
+            ticks: [45, 30, 15, 0],
+            mapY: (val, topY, h) => {
+              const zeroY = topY + h * 0.86;
+              return zeroY - (val / 48) * (h * 0.80);
+            },
+            zeroY: (topY, h) => topY + h * 0.86,
+            get: (d) => d.p
+          },
+          {
+            title: 'Fluxo',
+            unit: 'L/min',
+            color: '#34d399',
+            fill: 'rgba(52, 211, 153, 0.10)',
+            ticks: [80, 0, -80],
+            mapY: (val, topY, h) => {
+              const zeroY = topY + h * 0.50;
+              return zeroY - (val / 95) * (h * 0.44);
+            },
+            zeroY: (topY, h) => topY + h * 0.50,
+            get: (d) => d.f
+          },
+          {
+            title: 'Volume',
+            unit: 'mL',
+            color: '#38bdf8',
+            fill: 'rgba(56, 189, 248, 0.13)',
+            ticks: [800, 400, 0],
+            mapY: (val, topY, h) => {
+              const zeroY = topY + h * 0.88;
+              return zeroY - (val / 850) * (h * 0.80);
+            },
+            zeroY: (topY, h) => topY + h * 0.88,
+            get: (d) => d.v
+          }
+        ];
+
+        tracks.forEach((tr, idx) => {
+          const topY = areaY + idx * (trackH + trackGap);
+          const bottomY = topY + trackH;
+          const zY = tr.zeroY(topY, trackH);
+
+          // Fundo sutil da pista
+          ctx.fillStyle = '#070b12';
+          ctx.fillRect(plotX, topY, plotW, trackH);
+
+          // Grade vertical (1 segundo por divisão)
+          ctx.strokeStyle = 'rgba(30, 41, 59, 0.75)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let sec = 1; sec < 8; sec++) {
+            const gx = plotX + (sec / 8) * plotW;
+            ctx.moveTo(gx, topY);
+            ctx.lineTo(gx, bottomY);
+          }
+          ctx.stroke();
+
+          // Escala numérica Y e linhas horizontais
+          ctx.font = '10px "JetBrains Mono", monospace';
+          ctx.textAlign = 'right';
+          tr.ticks.forEach((tk) => {
+            const ty = tr.mapY(tk, topY, trackH);
+            ctx.strokeStyle = tk === 0 ? '#475569' : 'rgba(30, 41, 59, 0.75)';
+            ctx.setLineDash(tk === 0 ? [4, 4] : []);
+            ctx.beginPath();
+            ctx.moveTo(plotX, ty);
+            ctx.lineTo(plotX + plotW, ty);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = tk === 0 ? '#94a3b8' : '#64748b';
+            ctx.fillText(String(tk), plotX - 5, ty + 3);
+          });
+          ctx.textAlign = 'left';
+
+          // Linha limite de segurança 30 cmH2O na curva Paw
+          if (idx === 0) {
+            const limY = tr.mapY(30, topY, trackH);
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(plotX, limY);
+            ctx.lineTo(plotX + plotW, limY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(248, 113, 113, 0.85)';
+            ctx.font = 'bold 9px "JetBrains Mono", monospace';
+            ctx.fillText('LIM 30', plotX + plotW - 40, limY - 3);
+          }
+
+          // Desenha os 2 segmentos separados pela barra de varredura (sem linha de retorno)
+          const drawSegment = (startI, endI) => {
+            let started = false;
+            let firstX = 0;
+            let lastX = 0;
+            ctx.beginPath();
+            for (let i = startI; i <= endI; i++) {
+              const pt = sweepBuf[i];
+              if (!pt) continue;
+              const x = plotX + (i / (SWEEP_LEN - 1)) * plotW;
+              const rawY = tr.mapY(tr.get(pt), topY, trackH);
+              const y = Math.max(topY + 3, Math.min(bottomY - 3, rawY));
+              if (!started) {
+                ctx.moveTo(x, y);
+                firstX = x;
+                started = true;
+              } else {
+                ctx.lineTo(x, y);
+              }
+              lastX = x;
+            }
+            if (!started) return;
+            ctx.strokeStyle = tr.color;
+            ctx.lineWidth = 2.1;
+            ctx.stroke();
+
+            // Preenchimento translúcido sob a curva
+            ctx.lineTo(lastX, zY);
+            ctx.lineTo(firstX, zY);
+            ctx.closePath();
+            ctx.fillStyle = tr.fill;
+            ctx.fill();
+          };
+
+          // Segmento esquerdo (0 até sweepIdx)
+          drawSegment(0, sweepIdx);
+          // Segmento direito (após barra apagadora até fim)
+          if (sweepIdx + ERASE_GAP < SWEEP_LEN - 1) {
+            drawSegment(sweepIdx + ERASE_GAP, SWEEP_LEN - 1);
+          }
+
+          // Ponto luminoso do cursor de varredura
+          const curPt = sweepBuf[sweepIdx];
+          if (curPt) {
+            const cx = plotX + (sweepIdx / (SWEEP_LEN - 1)) * plotW;
+            const cy = Math.max(topY + 3, Math.min(bottomY - 3, tr.mapY(tr.get(curPt), topY, trackH)));
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Rótulo da pista
+          ctx.fillStyle = tr.color;
+          ctx.font = 'bold 11px "JetBrains Mono", monospace';
+          ctx.fillText(`${tr.title} (${tr.unit})`, plotX + 8, topY + 14);
+
+          // Borda da pista
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(plotX, topY, plotW, trackH);
+        });
+      }
+
+      function drawLoops(areaX, areaY, areaW, areaH) {
+        const boxH = (areaH - 10) / 2;
+        const recent = recentLoopBuf;
+
+        // 1. Alça P-V
+        const pvTop = areaY;
+        ctx.fillStyle = '#070b12';
+        ctx.fillRect(areaX, pvTop, areaW, boxH);
+        ctx.strokeStyle = '#1e293b';
+        ctx.strokeRect(areaX, pvTop, areaW, boxH);
+
+        const pvOx = areaX + 30;
+        const pvOy = pvTop + boxH - 20;
+        const pvW = areaW - 44;
+        const pvH = boxH - 40;
+
+        ctx.strokeStyle = '#475569';
+        ctx.beginPath();
+        ctx.moveTo(pvOx, pvTop + 18);
+        ctx.lineTo(pvOx, pvOy);
+        ctx.lineTo(pvOx + pvW, pvOy);
+        ctx.stroke();
+
+        if (recent.length > 2) {
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2.1;
+          ctx.beginPath();
+          recent.forEach((pt, i) => {
+            const x = pvOx + Math.max(0, Math.min(1, pt.p / 48)) * pvW;
+            const y = pvOy - Math.max(0, Math.min(1, pt.v / 850)) * pvH;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'bold 10px "JetBrains Mono", monospace';
+        ctx.fillText('ALÇA P × V', areaX + 8, pvTop + 14);
+        if (state.physiology.pPlat > 30) {
+          ctx.fillStyle = '#f87171';
+          ctx.fillText('⚠ BICO DE PÁSSARO', pvOx + 6, pvTop + 28);
+        }
+
+        // 2. Alça F-V
+        const fvTop = areaY + boxH + 10;
+        ctx.fillStyle = '#070b12';
+        ctx.fillRect(areaX, fvTop, areaW, boxH);
+        ctx.strokeStyle = '#1e293b';
+        ctx.strokeRect(areaX, fvTop, areaW, boxH);
+
+        const fvOx = areaX + 30;
+        const fvMidY = fvTop + boxH / 2 + 4;
+        const fvW = areaW - 44;
+        const fvHalfH = (boxH - 36) / 2;
+
+        ctx.strokeStyle = '#475569';
+        ctx.beginPath();
+        ctx.moveTo(fvOx, fvTop + 18);
+        ctx.lineTo(fvOx, fvTop + boxH - 10);
+        ctx.moveTo(fvOx, fvMidY);
+        ctx.lineTo(fvOx + fvW, fvMidY);
+        ctx.stroke();
+
+        if (recent.length > 2) {
+          ctx.strokeStyle = '#34d399';
+          ctx.lineWidth = 2.1;
+          ctx.beginPath();
+          recent.forEach((pt, i) => {
+            const x = fvOx + Math.max(0, Math.min(1, pt.v / 850)) * fvW;
+            const y = fvMidY - Math.max(-1, Math.min(1, pt.f / 95)) * fvHalfH;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = '#34d399';
+        ctx.font = 'bold 10px "JetBrains Mono", monospace';
+        ctx.fillText('ALÇA F × V', areaX + 8, fvTop + 14);
+      }
+
+      function renderLoop() {
+        if (!state.isFrozen) {
+          simTime += 1 / 60;
+          const pt = sampleBreathCycle(simTime);
+          sweepIdx = (sweepIdx + 1) % SWEEP_LEN;
+          sweepBuf[sweepIdx] = pt;
+          recentLoopBuf.push(pt);
+          if (recentLoopBuf.length > 165) recentLoopBuf.shift();
+        }
+
+        // Aciona beep opcional se houver alarme
+        if (state.physiology && state.physiology.topAlarm) {
+          playAlarmBeep(state.physiology.topAlarm.lvl);
+        }
+
+        ctx.fillStyle = '#06090f';
+        ctx.fillRect(0, 0, cssW, cssH);
+
+        if (state.viewLayout === 'SCALARS') {
+          drawScalars(6, 6, cssW - 12, cssH - 12);
+        } else if (state.viewLayout === 'LOOPS') {
+          drawLoops(8, 8, cssW - 16, cssH - 16);
+        } else {
+          const leftW = Math.floor((cssW - 20) * 0.65);
+          const rightW = cssW - 22 - leftW;
+          drawScalars(6, 6, leftW, cssH - 12);
+          drawLoops(14 + leftW, 6, rightW, cssH - 12);
+        }
+
+        if (state.isFrozen) {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+          ctx.fillRect(cssW / 2 - 120, 12, 240, 26);
+          ctx.strokeStyle = '#fbbf24';
+          ctx.strokeRect(cssW / 2 - 120, 12, 240, 26);
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = 'bold 11px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('❄ TELA CONGELADA', cssW / 2, 29);
+          ctx.textAlign = 'left';
+        }
+
+        requestAnimationFrame(renderLoop);
+      }
+
+      renderLoop();
+    });
+  </script>
+</body>
+</html>
